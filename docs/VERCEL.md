@@ -30,7 +30,8 @@ menyediakan database, cron, dan (nanti) media.
    | `SECURITY_KEY` | Base64 tepat 32 byte, Sensitive. Menggantinya setelah ada user dapat membatalkan sesi/token lama. |
    | `CRON_SECRET` | String acak panjang **yang Boss buat sendiri** agar tahu nilainya. Tanpa ini route cron/setup menolak jalan (503). |
 | `BLOB_READ_WRITE_TOKEN` | Otomatis terpasang saat Blob store di-connect (Storage → Blob → Create/Connect, akses **private**). Tanpa ini upload media memakai `MEDIA_ROOT` lokal; di Vercel upload menolak 503 dengan pesan jelas, situs lain tetap jalan. |
-| `SCAN_API_URL` / `SCAN_API_KEY` | Layanan scan malware eksternal: server POST byte mentah (`application/octet-stream`, `Authorization: Bearer $SCAN_API_KEY`), respons JSON `{"clean": true|false}`. **Tanpa ini upload di Vercel fail-closed 503** — berkas mentah tidak pernah di-decode sebelum lolos scan. Di VPS tetap `clamscan` lokal. |
+| `SCAN_API_KEY` | API key **Cloudmersive** (Virus Scan API). Server POST multipart `inputFile` ke `https://api.cloudmersive.com/virus/scan/file` dengan header `Apikey`. Paket **Basic** dibutuhkan: free tier maks file 3,5 MB, sedangkan paket import punya gambar s.d. 8 MB dan upload video/buku s.d. 50 MB. **Tanpa ini upload di Vercel fail-closed 503** — berkas mentah tidak pernah di-decode sebelum lolos scan. Di VPS tetap `clamscan` lokal. |
+| `SCAN_API_URL` | Opsional: override base URL/endpoint Cloudmersive (mis. untuk test). Default endpoint resmi di atas. |
 4. **Env yang sudah ada default-nya di Vercel** (boleh dioverride):
    | Env | Default |
    | --- | --- |
@@ -100,7 +101,8 @@ yang benar, dan menolak jalan sama sekali bila `CRON_SECRET` kosong.
 
 - **Blob store**: buat/connect di dashboard (private) agar
   `BLOB_READ_WRITE_TOKEN` terpasang.
-- **Scan API**: akun layanan scan malware + `SCAN_API_URL/KEY`;
+- **Scan API**: akun Cloudmersive (paket Basic) + `SCAN_API_KEY`
+  di Production + Preview, lalu redeploy;
   sampai ada, upload di Vercel menolak 503 (fail-closed, disengaja).
 - **Import besar** (members/inventory): masih multipart
   server; file >4,5 MB perlu pola direct-upload yang sama.
@@ -117,7 +119,7 @@ Paket `import-packages/wapala-public-site/` (21 angkatan, 22 album,
 129 foto) diimpor lewat endpoint terproteksi `CRON_SECRET`, pengganti
 CLI `import:public-site` di Vercel. Manifest + aset diambil dari raw
 GitHub repo publik ini (branch `main`), SHA-256 diverifikasi per aset,
-gambar di-scan (`SCAN_API_*` wajib untuk apply — tanpa itu apply
+gambar di-scan (`SCAN_API_KEY` Cloudmersive wajib untuk apply — tanpa itu apply
 fail-closed 503), dioptimalkan WebP, disimpan ke Blob private, serving
 tetap `/api/media/[id]`. Idempotent: yang sudah terimport dilewati,
 edit manual tidak ditimpa. Proses per batch (default 3 item, maks 10;
@@ -137,8 +139,8 @@ curl -X POST https://wapala-vercel.vercel.app/api/setup/import-public-site \
 Respons: `{ ok, apply, manifestSha256, cursor, nextCursor,
 batch:{items,total}, generations:{add,skip}, albums:{add,skip},
 media:{add,reuse} }`. Tanpa secret: 401; `CRON_SECRET` belum diatur:
-503. Prasyarat apply: Blob store ter-connect + `SCAN_API_URL/KEY`
-terpasang, lalu redeploy.
+503. Prasyarat apply: Blob store ter-connect + `SCAN_API_KEY`
+(Cloudmersive) terpasang, lalu redeploy.
 
 ## Sinkronisasi dari `wapala_dev`
 

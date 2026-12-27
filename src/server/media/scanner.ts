@@ -56,26 +56,38 @@ export async function scanMediaDirectory(path: string) {
 }
 // Adapter pemindaian untuk byte di memori (jalur Blob/Vercel, tidak ada
 // berkas karantina lokal). Urutan prioritas:
-// 1. SCAN_API_URL (+ SCAN_API_KEY): POST application/octet-stream,
-//    respons JSON { "clean": true|false } (atau { "result": "clean"|"infected" }).
+// 1. SCAN_API_KEY terpasang: Cloudmersive Virus Scan API
+//    (POST /virus/scan/file, multipart field "inputFile", header
+//    "Apikey", respons JSON { "CleanResult": boolean }). SCAN_API_URL
+//    opsional meng-override base URL/endpoint (mis. untuk test).
 // 2. Binary lokal MEDIA_SCANNER/clamscan lewat berkas sementara — hanya
 //    di luar Vercel, atau bila MEDIA_SCANNER diatur eksplisit.
 // 3. Selain itu FAIL CLOSED 503: berkas mentah tidak pernah di-decode
 //    sebelum lolos pemindaian, dan standar tidak diturunkan diam-diam.
+const cloudmersiveEndpoint = () => {
+  const override = process.env.SCAN_API_URL?.replace(/\/+$/, "");
+  if (!override) return "https://api.cloudmersive.com/virus/scan/file";
+  return override.endsWith("/virus/scan/file")
+    ? override
+    : `${override}/virus/scan/file`;
+};
 export async function scanMediaBytes(bytes: Buffer): Promise<void> {
-  const apiUrl = process.env.SCAN_API_URL;
-  if (apiUrl) {
+  const apiKey = process.env.SCAN_API_KEY;
+  if (apiKey) {
+    const form = new FormData();
+    form.append(
+      "inputFile",
+      new Blob([new Uint8Array(bytes)], { type: "application/octet-stream" }),
+      "quarantine.bin",
+    );
     let response: Response;
     try {
-      response = await fetch(apiUrl, {
+      response = await fetch(cloudmersiveEndpoint(), {
         method: "POST",
-        headers: {
-          "content-type": "application/octet-stream",
-          ...(process.env.SCAN_API_KEY
-            ? { authorization: `Bearer ${process.env.SCAN_API_KEY}` }
-            : {}),
-        },
-        body: new Uint8Array(bytes),
+        headers: { Apikey: apiKey },
+        body: form,
+        // File s.d. 50MB (video/buku); Cloudmersive memindai in-memory,
+        // beri ruang untuk unggah + scan tanpa menggantung function.
         signal: AbortSignal.timeout(120000),
       });
     } catch {
@@ -83,14 +95,12 @@ export async function scanMediaBytes(bytes: Buffer): Promise<void> {
     }
     if (!response.ok) throw new DomainError("SCANNER_UNAVAILABLE", 503, unavailableMessage);
     const data = (await response.json().catch(() => null)) as {
-      clean?: unknown;
-      result?: unknown;
+      CleanResult?: unknown;
     } | null;
-    const clean = data?.clean === true || data?.result === "clean";
-    const infected = data?.clean === false || data?.result === "infected";
-    if (infected)
+    if (data?.CleanResult === false)
       throw new DomainError("MALWARE_DETECTED", 400, "Berkas ditolak oleh pemeriksaan keamanan.");
-    if (!clean) throw new DomainError("SCANNER_UNAVAILABLE", 503, unavailableMessage);
+    if (data?.CleanResult !== true)
+      throw new DomainError("SCANNER_UNAVAILABLE", 503, unavailableMessage);
     return;
   }
   if (process.env.VERCEL && !process.env.MEDIA_SCANNER)
