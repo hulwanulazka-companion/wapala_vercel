@@ -17,19 +17,30 @@ function validateDatabaseParameters(url: URL, allowSchema: boolean) {
     if (key === "sslmode" && ["disable", "require", "verify-ca", "verify-full"].includes(value))
       continue;
     if (key === "channel_binding" && ["disable", "prefer", "require"].includes(value)) continue;
+    // Neon POSTGRES_PRISMA_URL carries these two; harmless pooler hints.
+    if (key === "pgbouncer" && ["true", "false"].includes(value)) continue;
+    if (key === "connect_timeout" && /^\d{1,3}$/.test(value)) continue;
     throw new Error();
   }
 }
 export function parseConfig(input: Record<string, string | undefined>): ServerConfig {
   try {
     const production = input.NODE_ENV === "production";
-    const app = new URL(input.APP_URL || "");
-    const db = new URL(input.DATABASE_URL || "");
+    // Vercel defaults: explicit env always wins. APP_URL falls back to the
+    // deployment domain Vercel injects; DATABASE_URL falls back to the names
+    // the Neon integration sets, so connecting Neon needs no manual copying.
+    const onVercel = Boolean(input.VERCEL);
+    const vercelHost =
+      input.VERCEL_ENV === "production"
+        ? input.VERCEL_PROJECT_PRODUCTION_URL || input.VERCEL_URL
+        : input.VERCEL_URL || input.VERCEL_PROJECT_PRODUCTION_URL;
+    const app = new URL(input.APP_URL || (vercelHost ? `https://${vercelHost}` : ""));
+    const db = new URL(input.DATABASE_URL || input.POSTGRES_PRISMA_URL || input.POSTGRES_URL || "");
     validateDatabaseParameters(db, true);
     const encoded = input.SECURITY_KEY || "";
     const securityKey = Buffer.from(encoded, "base64");
     const mode = input.WAPALA_MODE || "backend",
-      emailMode = input.EMAIL_MODE || (production ? "smtp" : "sink");
+      emailMode = input.EMAIL_MODE || (production ? (onVercel ? "disabled" : "smtp") : "sink");
     if (
       !["http:", "https:"].includes(app.protocol) ||
       app.username ||
@@ -59,7 +70,8 @@ export function parseConfig(input: Record<string, string | undefined>): ServerCo
       databaseUrl: db.toString(),
       securityKey,
       production,
-      trustProxy: input.TRUST_PROXY === "true",
+      // Behind Vercel's edge proxy by definition; explicit env still wins.
+      trustProxy: input.TRUST_PROXY ? input.TRUST_PROXY === "true" : onVercel,
       emailMode: emailMode as ServerConfig["emailMode"],
       mode: mode as ServerConfig["mode"],
     };

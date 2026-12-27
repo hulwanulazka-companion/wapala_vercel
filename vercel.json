@@ -1,4 +1,22 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run db:generate && if [ \"$VERCEL_ENV\" = \"production\" ]; then DATABASE_URL=\"$DATABASE_URL_UNPOOLED\" npx prisma migrate deploy; fi && npm run build"
+  "buildCommand": "npm run db:generate && if [ \"$VERCEL_ENV\" = \"production\" ]; then DATABASE_URL=\"$DATABASE_URL_UNPOOLED\" npx prisma migrate deploy; fi && npm run build",
+  "crons": [
+    {
+      "path": "/api/cron/maintenance-prune",
+      "schedule": "17 20 * * *"
+    },
+    {
+      "path": "/api/cron/email-worker",
+      "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/cron/loan-overdue",
+      "schedule": "5 17 * * *"
+    },
+    {
+      "path": "/api/cron/event-media-cleanup",
+      "schedule": "30 20 * * *"
+    }
+  ]
 }
