@@ -16,6 +16,7 @@ function validateDatabaseParameters(url: URL, allowSchema: boolean) {
     if (key === "schema" && allowSchema && /^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/.test(value)) continue;
     if (key === "sslmode" && ["disable", "require", "verify-ca", "verify-full"].includes(value))
       continue;
+    if (key === "channel_binding" && ["disable", "prefer", "require"].includes(value)) continue;
     throw new Error();
   }
 }
