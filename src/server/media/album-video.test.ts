@@ -76,16 +76,15 @@ test("MP4-looking boxes without an actual video stream are rejected", async () =
   const bytes = Buffer.concat([box("ftyp", Buffer.from("isom0000")), box("moov"), box("mdat")]);
   await assert.rejects(() => sanitizeVideo(bytes, "video/mp4"));
 });
-test("missing video processor fails closed", async () => {
+test("missing video processor falls back to JS container probe", async () => {
   const previous = process.env.MEDIA_FFPROBE;
   process.env.MEDIA_FFPROBE = "wapala-nonexistent-ffprobe-test";
   try {
     const bytes = await readFile(join(process.cwd(), "src/server/media/fixtures/album-video.mp4"));
-    await assert.rejects(
-      () => sanitizeVideo(bytes, "video/mp4"),
-      (error: unknown) =>
-        error instanceof Error && "code" in error && error.code === "VIDEO_PROCESSOR_UNAVAILABLE",
-    );
+    // Tanpa ffprobe (Vercel), parser container JS memeriksa fixture asli.
+    const result = await sanitizeVideo(bytes, "video/mp4");
+    assert.equal(result.extension, "mp4");
+    assert.ok(result.width && result.height);
   } finally {
     if (previous === undefined) delete process.env.MEDIA_FFPROBE;
     else process.env.MEDIA_FFPROBE = previous;

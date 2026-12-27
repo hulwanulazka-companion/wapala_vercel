@@ -12,7 +12,8 @@ import type { RequestContext } from "../security/request-context";
 import { publicEvent } from "../domains/events";
 import { mediaRoot, mediaPath } from "./paths";
 import { sanitizeImage, validateBook } from "./validation";
-import { scanMedia } from "./scanner";
+import { scanMedia, scanMediaBytes } from "./scanner";
+import { blobConfigured, mediaBlobPathname, putMediaBlob, deleteMediaBlob } from "./blob-store";
 import { mediaSlot } from "./storage";
 export const eventUploadOwner = (
   eventId: string,
@@ -24,7 +25,8 @@ export const eventUploadOwner = (
     "event-upload:" + [eventId, revisionId, questionId, owner].join(":"),
     getConfig().securityKey,
   );
-export async function cleanupEventUploads(root = mediaRoot()) {
+export async function cleanupEventUploads(root?: string) {
+  root ??= blobConfigured() ? "/blob" : mediaRoot();
   return mediaSlot("admin", () =>
     getDb().$transaction(
       async (tx) => {
@@ -33,11 +35,14 @@ export async function cleanupEventUploads(root = mediaRoot()) {
           Array<{ id: string; extension: "webp" | "pdf" }>
         >`SELECT id,extension FROM "Media" WHERE purpose='event-upload' AND "boundTo" IS NULL AND "createdAt" < ${cutoff} ORDER BY "createdAt" LIMIT 100 FOR UPDATE SKIP LOCKED`;
         for (const row of rows) {
-          const path = mediaPath(root, row.id, row.extension);
-          try {
-            await unlink(path);
-          } catch (e) {
-            if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+          if (blobConfigured()) await deleteMediaBlob(mediaBlobPathname(row.id, row.extension));
+          else {
+            const path = mediaPath(root, row.id, row.extension);
+            try {
+              await unlink(path);
+            } catch (e) {
+              if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+            }
           }
           await tx.media.delete({ where: { id: row.id } });
         }
@@ -64,21 +69,34 @@ export async function registerEventUpload(
   if (!input.bytes.length || input.bytes.length > 5 * 1024 * 1024)
     throw new DomainError("MEDIA_TOO_LARGE", 413, "Berkas maksimal 5 MB.");
   return mediaSlot("admin", async () => {
+    const id = randomUUID();
+    // Pindai byte MENTAH sebelum decode, sama seperti jalur admin.
+    if (options.scan) {
+      const root0 = options.root ?? mediaRoot();
+      const quarantine = join(root0, "quarantine", id + ".bin");
+      await mkdir(dirname(quarantine), { recursive: true, mode: 0o700 });
+      try {
+        await writeFile(quarantine, input.bytes, { flag: "wx", mode: 0o600 });
+        await scanMedia(quarantine, options.scan);
+      } finally {
+        await unlink(quarantine).catch(() => {});
+      }
+    } else await scanMediaBytes(input.bytes);
     const result =
       input.mime === "application/pdf"
         ? validateBook(input.bytes, input.mime)
         : await sanitizeImage(input.bytes, input.mime);
-    const root = options.root ?? mediaRoot(),
-      id = randomUUID(),
-      quarantine = join(root, "quarantine", id + ".bin"),
-      final = mediaPath(root, id, result.extension);
+    const useBlob = !options.root && blobConfigured();
+    const root = useBlob ? null : (options.root ?? mediaRoot());
+    const final = root ? mediaPath(root, id, result.extension) : null;
     let written = false;
     try {
-      await mkdir(dirname(quarantine), { recursive: true, mode: 0o700 });
-      await writeFile(quarantine, input.bytes, { flag: "wx", mode: 0o600 });
-      await scanMedia(quarantine, options.scan);
-      await mkdir(dirname(final), { recursive: true, mode: 0o700 });
-      await writeFile(final, result.bytes, { flag: "wx", mode: 0o600 });
+      if (useBlob)
+        await putMediaBlob(mediaBlobPathname(id, result.extension), result.bytes, result.mime);
+      else {
+        await mkdir(dirname(final!), { recursive: true, mode: 0o700 });
+        await writeFile(final!, result.bytes, { flag: "wx", mode: 0o600 });
+      }
       written = true;
       await getDb().media.create({
         data: {
@@ -98,10 +116,11 @@ export async function registerEventUpload(
       });
       return { id, name: "Berkas " + id };
     } catch (e) {
-      if (written) await unlink(final).catch(() => {});
+      if (written) {
+        if (useBlob) await deleteMediaBlob(mediaBlobPathname(id, result.extension));
+        else if (final) await unlink(final).catch(() => {});
+      }
       throw e;
-    } finally {
-      await unlink(quarantine).catch(() => {});
     }
   });
 }

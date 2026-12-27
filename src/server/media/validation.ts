@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { validateEpub } from "./epub";
 import { DomainError } from "../errors";
 import { spawn } from "node:child_process";
+import { probeVideoJs } from "./video-probe";
 const maxBytes = 5 * 1024 * 1024;
 // Video containers yang diterima dan tipe pemeriksaan strukturnya.
 // MP4/MOV = ISO BMFF (box walk); WebM/MKV = EBML (magic bytes + ffprobe).
@@ -83,24 +84,29 @@ export async function sanitizeVideo(bytes: Buffer, mime: string) {
     );
     let result = "",
       settled = false;
-    const finish = (error?: Error) => {
+    const finish = (error?: Error, value?: string) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       if (error) {
         child.kill();
         reject(error);
-      } else resolve(result);
+      } else resolve(value ?? result);
     };
     const timer = setTimeout(
       () => finish(invalid("Pemeriksaan video melebihi waktu tunggu. Coba ulangi.")),
       15000,
     );
-    child.once("error", () =>
-      finish(
-        new DomainError("VIDEO_PROCESSOR_UNAVAILABLE", 503, "Pemeriksaan video belum tersedia."),
-      ),
-    );
+    child.once("error", () => {
+      // ffprobe tidak tersedia (Vercel): periksa struktur container
+      // murni JS. Bila tidak dapat dipastikan, fail-closed 503.
+      const probe = probeVideoJs(bytes, framing);
+      if (probe) finish(undefined, JSON.stringify(probe));
+      else
+        finish(
+          new DomainError("VIDEO_PROCESSOR_UNAVAILABLE", 503, "Pemeriksaan video belum tersedia."),
+        );
+    });
     child.stdout.on("data", (data: Buffer) => {
       result += data.toString();
       if (result.length > 131072) finish(invalid("Struktur video tidak valid atau terpotong."));

@@ -16,7 +16,16 @@ import { writeAudit } from "../audit";
 import type { RequestContext } from "../security/request-context";
 import { mediaRoot, mediaPath } from "./paths";
 import { sanitizeImage, sanitizeBook, sanitizeVideo, MAX_VIDEO_BYTES } from "./validation";
-import { scanMedia } from "./scanner";
+import { scanMedia, scanMediaBytes } from "./scanner";
+import {
+  blobConfigured,
+  mediaBlobPathname,
+  putMediaBlob,
+  getMediaBlobBytes,
+  getMediaBlobStream,
+  mediaBlobSize,
+  deleteMediaBlob,
+} from "./blob-store";
 export const purposeSchema = z.enum([
   "generation-photo",
   "content",
@@ -81,7 +90,68 @@ const slotWaiters: Record<MediaSlotKind, Array<() => void>> = {
   admin: [],
   public: [],
 };
+// Di Vercel banyak instance berjalan bersamaan, jadi slot dihitung di
+// database (SecurityThrottle sebagai penghitung lease per jendela 5 menit)
+// agar batas yang sama berlaku global. Tanpa DATABASE_URL (test/dev
+// lokal) dipakai semaphore in-memory lama dengan batas identik.
+const dbSlotConfigured = () =>
+  Boolean(process.env.DATABASE_URL || process.env.POSTGRES_PRISMA_URL || process.env.POSTGRES_URL);
+async function acquireDbSlot(kind: MediaSlotKind): Promise<() => Promise<void>> {
+  const bucket = Math.floor(Date.now() / 300000),
+    key = `media-slot:${kind}:${bucket}`,
+    expiresAt = new Date((bucket + 1) * 300000),
+    deadline = Date.now() + 120000;
+  let queued = false;
+  for (;;) {
+    const rows = await getDb().$queryRaw<Array<{ count: number }>>`
+      INSERT INTO "SecurityThrottle" (key,count,"expiresAt") VALUES (${key},1,${expiresAt})
+      ON CONFLICT (key) DO UPDATE SET count="SecurityThrottle".count+1
+      WHERE "SecurityThrottle".count < ${slotLimit[kind]}
+      RETURNING count`;
+    if (rows.length) break;
+    if (!queued) {
+      queued = true;
+      const waiters = await getDb().$queryRaw<Array<{ count: number }>>`
+        INSERT INTO "SecurityThrottle" (key,count,"expiresAt") VALUES (${key + ":queue"},1,${expiresAt})
+        ON CONFLICT (key) DO UPDATE SET count="SecurityThrottle".count+1
+        RETURNING count`;
+      if (waiters[0].count > slotQueueMax[kind]) {
+        await getDb()
+          .$executeRaw`UPDATE "SecurityThrottle" SET count=GREATEST(count-1,0) WHERE key=${key + ":queue"}`;
+        throw new DomainError(
+          "MEDIA_BUSY",
+          429,
+          "Ada berkas yang sedang diperiksa. Coba beberapa saat lagi.",
+        );
+      }
+    }
+    if (Date.now() > deadline)
+      throw new DomainError(
+        "MEDIA_BUSY",
+        429,
+        "Ada berkas yang sedang diperiksa. Coba beberapa saat lagi.",
+      );
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  if (queued)
+    await getDb()
+      .$executeRaw`UPDATE "SecurityThrottle" SET count=GREATEST(count-1,0) WHERE key=${key + ":queue"}`;
+  return async () => {
+    await getDb()
+      .$executeRaw`UPDATE "SecurityThrottle" SET count=GREATEST(count-1,0) WHERE key=${key}`.catch(
+      () => {},
+    );
+  };
+}
 export async function mediaSlot<T>(kind: MediaSlotKind, fn: () => Promise<T>): Promise<T> {
+  if (dbSlotConfigured()) {
+    const release = await acquireDbSlot(kind);
+    try {
+      return await fn();
+    } finally {
+      await release();
+    }
+  }
   if (slotActive[kind] >= slotLimit[kind]) {
     if (slotWaiters[kind].length >= slotQueueMax[kind])
       throw new DomainError(
@@ -113,6 +183,54 @@ export async function registerMedia(
       purpose === "book" || purpose === "content-video" ? MAX_VIDEO_BYTES : 5 * 1024 * 1024;
     if (!input.bytes.length || input.bytes.length > limit)
       throw new DomainError("MEDIA_TOO_LARGE", 413);
+    // Jalur Vercel Blob: byte mentah dipindai dulu (scan API / fail
+    // closed), baru disanitasi, lalu hasil akhir disimpan private di
+    // Blob. Aturan purpose/permission/visibility identik jalur lokal.
+    if (!options.root && blobConfigured()) {
+      const id = randomUUID();
+      await scanMediaBytes(input.bytes);
+      const result =
+        purpose === "content-video"
+          ? await sanitizeVideo(input.bytes, input.mime)
+          : purpose === "book"
+            ? await sanitizeBook(input.bytes, input.mime)
+            : await sanitizeImage(input.bytes, input.mime);
+      const pathname = mediaBlobPathname(id, result.extension);
+      await putMediaBlob(pathname, result.bytes, result.mime);
+      try {
+        await getDb().$transaction(async (tx) => {
+          await assertFresh(tx, principal, permission);
+          await tx.media.create({
+            data: {
+              id,
+              purpose,
+              visibility: publicPurposes.has(purpose) ? "public" : "private",
+              mime: result.mime,
+              extension: result.extension,
+              checksum: hash(result.bytes),
+              originalHash: hash(input.bytes),
+              size: result.bytes.length,
+              width: result.width,
+              height: result.height,
+              ownerId: principal.userId,
+              scannedAt: new Date(),
+            },
+          });
+          await writeAudit(tx, {
+            actorType: "USER",
+            actorId: principal.userId,
+            action: "MEDIA_REGISTERED",
+            entityId: id,
+            summary: { purpose, bytes: result.bytes.length },
+            context: ctx,
+          });
+        });
+      } catch (e) {
+        await deleteMediaBlob(pathname);
+        throw e;
+      }
+      return { id, url: "/api/media/" + id, width: result.width, height: result.height };
+    }
     const root = options.root || mediaRoot(),
       id = randomUUID(),
       quarantine = join(root, "quarantine", id + ".bin");
@@ -190,7 +308,12 @@ async function readMediaMeta(
   id: string,
   principal: Principal | null,
   options: Pick<StorageOptions, "root"> = {},
-): Promise<{ media: MediaMeta; path: string }> {
+): Promise<{
+  media: MediaMeta;
+  path: string;
+  blobPathname: string | null;
+  blobSize: number | null;
+}> {
   z.uuid().parse(id);
   const media = await getDb().$transaction(async (tx) => {
     const row = await tx.media.findUnique({ where: { id } });
@@ -202,15 +325,19 @@ async function readMediaMeta(
     }
     return row;
   });
+  const blobPathname =
+    !options.root && blobConfigured() ? mediaBlobPathname(media.id, media.extension) : null;
+  const blobSize = blobPathname ? await mediaBlobSize(blobPathname) : null;
   const path = mediaPath(
-    options.root || mediaRoot(),
+    options.root || (blobSize !== null ? "/blob" : mediaRoot()),
     media.id,
     media.extension as "webp" | "pdf" | "epub" | "mp4" | "mov" | "webm" | "mkv",
   );
-  await stat(path).catch(() => {
-    throw new DomainError("MEDIA_CORRUPT", 503);
-  });
-  return { media: media as unknown as MediaMeta, path };
+  if (blobSize === null)
+    await stat(path).catch(() => {
+      throw new DomainError("MEDIA_CORRUPT", 503);
+    });
+  return { media: media as unknown as MediaMeta, path, blobPathname, blobSize };
 }
 // Serving HTTP: stream, tanpa memuat seluruh berkas ke memori.
 export async function readMediaStream(
@@ -218,17 +345,25 @@ export async function readMediaStream(
   principal: Principal | null,
   options: Pick<StorageOptions, "root"> & { range?: string | null; ifRange?: string | null } = {},
 ) {
-  const { media, path } = await readMediaMeta(id, principal, options);
-  const size = (await stat(path)).size;
+  const { media, path, blobPathname, blobSize } = await readMediaMeta(id, principal, options);
+  const size = blobSize ?? (await stat(path)).size;
   const requested =
     options.range && (!options.ifRange || options.ifRange === '"' + media.checksum + '"');
   const range = requested ? parseByteRange(options.range!, size) : undefined;
-  const stream =
-    range === null
-      ? null
-      : (Readable.toWeb(
-          createReadStream(path, range || undefined),
-        ) as unknown as ReadableStream<Uint8Array>);
+  let stream: ReadableStream<Uint8Array> | null = null;
+  if (range !== null) {
+    if (blobPathname && blobSize !== null) {
+      const blob = await getMediaBlobStream(
+        blobPathname,
+        range ? `bytes=${range.start}-${range.end}` : undefined,
+      );
+      if (!blob?.stream) throw new DomainError("MEDIA_CORRUPT", 503);
+      stream = blob.stream as ReadableStream<Uint8Array>;
+    } else
+      stream = Readable.toWeb(
+        createReadStream(path, range || undefined),
+      ) as unknown as ReadableStream<Uint8Array>;
+  }
   return {
     stream,
     size,
@@ -244,8 +379,14 @@ export async function readMedia(
   principal: Principal | null,
   options: Pick<StorageOptions, "root"> = {},
 ) {
-  const { media, path } = await readMediaMeta(id, principal, options);
-  const bytes = await readFile(path);
+  const { media, path, blobPathname, blobSize } = await readMediaMeta(id, principal, options);
+  const bytes =
+    blobPathname && blobSize !== null
+      ? await getMediaBlobBytes(blobPathname).then((b) => {
+          if (!b) throw new DomainError("MEDIA_CORRUPT", 503);
+          return b;
+        })
+      : await readFile(path);
   if (hash(bytes) !== media.checksum) throw new DomainError("MEDIA_CORRUPT", 503);
   return {
     bytes,

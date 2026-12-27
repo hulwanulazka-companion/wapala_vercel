@@ -46,6 +46,35 @@ export async function uploadMediaDetails(
   purpose: string,
   csrfToken: string,
 ): Promise<{ url: string; width: number | null; height: number | null }> {
+  // Di Vercel: upload langsung ke Blob karantina (melewati batas body
+  // function), lalu finalize di server. Bila Blob belum terhubung,
+  // jatuh kembali ke multipart lama (jalur VPS/lokal) apa adanya.
+  try {
+    const { upload } = await import("@vercel/blob/client");
+    const pathname = `quarantine/${crypto.randomUUID()}.bin`;
+    await upload(pathname, file, {
+      access: "private",
+      handleUploadUrl: "/api/admin/media/upload-token",
+      clientPayload: JSON.stringify({ purpose }),
+      multipart: file.size > 8 * 1024 * 1024,
+      headers: { "x-csrf-token": csrfToken },
+    });
+    const response = await fetch("/api/admin/media/finalize", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
+      body: JSON.stringify({ pathname, purpose, mime: file.type }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Foto belum dapat diunggah.");
+    return {
+      url: data.url as string,
+      width: typeof data.width === "number" ? data.width : null,
+      height: typeof data.height === "number" ? data.height : null,
+    };
+  } catch (error) {
+    if (file.size > 4 * 1024 * 1024) throw error;
+  }
   const body = new FormData();
   body.set("file", file);
   body.set("purpose", purpose);

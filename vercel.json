@@ -18,5 +18,19 @@
       "path": "/api/cron/event-media-cleanup",
       "schedule": "30 20 * * *"
     }
-  ]
+  ],
+  "functions": {
+    "src/app/api/admin/media/finalize/route.ts": {
+      "maxDuration": 300
+    },
+    "src/app/api/admin/media/route.ts": {
+      "maxDuration": 300
+    },
+    "src/app/api/admin/export/download/route.ts": {
+      "maxDuration": 300
+    },
+    "src/app/api/cron/*/route.ts": {
+      "maxDuration": 300
+    }
+  }
 }

@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID, createHash } from "node:crypto";
 import { mkdir, writeFile, unlink } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { z } from "zod";
 import { getDb } from "../db";
 import { getConfig } from "../config";
@@ -9,7 +9,8 @@ import { DomainError } from "../errors";
 import { hmacToken } from "../security/tokens";
 import { mediaRoot, mediaPath } from "./paths";
 import { sanitizeImage } from "./validation";
-import { scanMedia } from "./scanner";
+import { scanMediaBytes } from "./scanner";
+import { blobConfigured, mediaBlobPathname, putMediaBlob, deleteMediaBlob } from "./blob-store";
 import { mediaSlot } from "./storage";
 export const publicUploadPurposeSchema = z.enum(["applicant-photo", "donation-proof"]);
 type Purpose = z.infer<typeof publicUploadPurposeSchema>;
@@ -45,18 +46,21 @@ export async function registerPublicUpload(input: {
   if (!input.bytes.length || input.bytes.length > 5 * 1024 * 1024)
     throw new DomainError("MEDIA_TOO_LARGE", 413, "Berkas maksimal 5 MB.");
   return mediaSlot("public", async () => {
-    const result = await sanitizeImage(input.bytes, input.mime),
-      root = mediaRoot(),
-      id = randomUUID();
-    const quarantine = join(root, "quarantine", id + ".bin"),
-      final = mediaPath(root, id, result.extension);
+    const id = randomUUID();
+    // Pindai byte MENTAH sebelum decode, sama seperti jalur admin.
+    await scanMediaBytes(input.bytes);
+    const result = await sanitizeImage(input.bytes, input.mime);
+    const useBlob = blobConfigured();
+    const root = useBlob ? null : mediaRoot();
+    const final = root ? mediaPath(root, id, result.extension) : null;
     let written = false;
     try {
-      await mkdir(dirname(quarantine), { recursive: true, mode: 0o700 });
-      await writeFile(quarantine, input.bytes, { flag: "wx", mode: 0o600 });
-      await scanMedia(quarantine);
-      await mkdir(dirname(final), { recursive: true, mode: 0o700 });
-      await writeFile(final, result.bytes, { flag: "wx", mode: 0o600 });
+      if (useBlob)
+        await putMediaBlob(mediaBlobPathname(id, result.extension), result.bytes, result.mime);
+      else {
+        await mkdir(dirname(final!), { recursive: true, mode: 0o700 });
+        await writeFile(final!, result.bytes, { flag: "wx", mode: 0o600 });
+      }
       written = true;
       await getDb().media.create({
         data: {
@@ -76,10 +80,11 @@ export async function registerPublicUpload(input: {
       });
       return { id, url: "/api/media/" + id };
     } catch (e) {
-      if (written) await unlink(final).catch(() => {});
+      if (written) {
+        if (useBlob) await deleteMediaBlob(mediaBlobPathname(id, result.extension));
+        else if (final) await unlink(final).catch(() => {});
+      }
       throw e;
-    } finally {
-      await unlink(quarantine).catch(() => {});
     }
   });
 }

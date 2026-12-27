@@ -6,6 +6,7 @@ import { readFile, stat } from "node:fs/promises";
 import { getDb } from "../db";
 import { DomainError } from "../errors";
 import { mediaPath, mediaRoot } from "../media/paths";
+import { blobConfigured, mediaBlobPathname, getMediaBlobBytes } from "../media/blob-store";
 type BookRecord = {
   published: boolean;
   archivedAt: Date | null;
@@ -66,9 +67,16 @@ export async function publishedBook(id: string, file = false) {
     { isolationLevel: "RepeatableRead" },
   );
   if (!file) return { ...info, id, url: "/api/books/" + id + "/file" };
-  const path = mediaPath(mediaRoot(), media.id, media.extension as "pdf" | "epub");
-  if ((await stat(path)).size !== media.size) throw new DomainError("MEDIA_CORRUPT", 503);
-  const bytes = await readFile(path);
+  const blobBytes = blobConfigured()
+    ? await getMediaBlobBytes(mediaBlobPathname(media.id, media.extension))
+    : null;
+  let bytes: Buffer;
+  if (blobBytes) bytes = blobBytes;
+  else {
+    const path = mediaPath(mediaRoot(), media.id, media.extension as "pdf" | "epub");
+    if ((await stat(path)).size !== media.size) throw new DomainError("MEDIA_CORRUPT", 503);
+    bytes = await readFile(path);
+  }
   if (
     bytes.length !== media.size ||
     createHash("sha256").update(bytes).digest("hex") !== media.checksum

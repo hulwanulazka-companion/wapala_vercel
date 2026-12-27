@@ -55,3 +55,55 @@ test("explicit env wins over Vercel defaults", () => {
   assert.equal(config.appOrigin, "https://wapala-dev-latex3.vercel.app");
   assert.equal(config.trustProxy, false);
 });
+
+test("cron guard fails closed without CRON_SECRET and rejects wrong bearer", async () => {
+  const { cronGuard } = await import("../src/server/http/cron");
+  const saved = process.env.CRON_SECRET;
+  try {
+    delete process.env.CRON_SECRET;
+    assert.equal(cronGuard(new Request("https://x.test/"))?.status, 503);
+    process.env.CRON_SECRET = "s3cret";
+    assert.equal(cronGuard(new Request("https://x.test/"))?.status, 401);
+    assert.equal(
+      cronGuard(new Request("https://x.test/", { headers: { authorization: "Bearer wrong" } }))
+        ?.status,
+      401,
+    );
+    assert.equal(
+      cronGuard(new Request("https://x.test/", { headers: { authorization: "Bearer s3cret" } })),
+      null,
+    );
+  } finally {
+    if (saved === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = saved;
+  }
+});
+
+test("blob storage selection follows BLOB_READ_WRITE_TOKEN", async () => {
+  const { blobConfigured, mediaBlobPathname } = await import("../src/server/media/blob-store");
+  const saved = process.env.BLOB_READ_WRITE_TOKEN;
+  try {
+    delete process.env.BLOB_READ_WRITE_TOKEN;
+    assert.equal(blobConfigured(), false);
+    process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_test";
+    assert.equal(blobConfigured(), true);
+    assert.equal(
+      mediaBlobPathname("abcdef12-3456-4789-abcd-ef1234567890", "webp"),
+      "media/ab/abcdef12-3456-4789-abcd-ef1234567890.webp",
+    );
+  } finally {
+    if (saved === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
+    else process.env.BLOB_READ_WRITE_TOKEN = saved;
+  }
+});
+
+test("JS video probe reads the MP4 fixture without ffprobe", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  const { probeVideoJs } = await import("../src/server/media/video-probe");
+  const bytes = await readFile(join(process.cwd(), "src/server/media/fixtures/album-video.mp4"));
+  const probe = probeVideoJs(bytes, "iso-bmff");
+  assert.ok(probe, "fixture harus terbaca");
+  assert.equal(probe.streams.filter((s) => s.codec_type === "video").length, 1);
+  assert.ok(Number(probe.format.duration) > 0);
+});

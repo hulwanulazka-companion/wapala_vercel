@@ -28,7 +28,9 @@ menyediakan database, cron, dan (nanti) media.
    | Env | Keterangan |
    | --- | --- |
    | `SECURITY_KEY` | Base64 tepat 32 byte, Sensitive. Menggantinya setelah ada user dapat membatalkan sesi/token lama. |
-   | `CRON_SECRET` | String acak panjang. Tanpa ini route cron menolak jalan (503). Vercel Cron mengirimnya sebagai `Authorization: Bearer …`. |
+   | `CRON_SECRET` | String acak panjang **yang Boss buat sendiri** agar tahu nilainya. Tanpa ini route cron/setup menolak jalan (503). |
+| `BLOB_READ_WRITE_TOKEN` | Otomatis terpasang saat Blob store di-connect (Storage → Blob → Create/Connect, akses **private**). Tanpa ini upload media memakai `MEDIA_ROOT` lokal; di Vercel upload menolak 503 dengan pesan jelas, situs lain tetap jalan. |
+| `SCAN_API_URL` / `SCAN_API_KEY` | Layanan scan malware eksternal: server POST byte mentah (`application/octet-stream`, `Authorization: Bearer $SCAN_API_KEY`), respons JSON `{"clean": true|false}`. **Tanpa ini upload di Vercel fail-closed 503** — berkas mentah tidak pernah di-decode sebelum lolos scan. Di VPS tetap `clamscan` lokal. |
 4. **Env yang sudah ada default-nya di Vercel** (boleh dioverride):
    | Env | Default |
    | --- | --- |
@@ -69,20 +71,44 @@ Jadwal di `vercel.json`, semua UTC, kompatibel plan Hobby (harian):
 Semua route menolak request tanpa `Authorization: Bearer $CRON_SECRET`
 yang benar, dan menolak jalan sama sekali bila `CRON_SECRET` kosong.
 
-## Yang belum diadaptasi (fase berikutnya)
+## Media di Vercel (Blob)
 
-- **Media/upload**: masih filesystem lokal (`MEDIA_ROOT`) + ClamAV +
-  ffprobe, yang tidak ada di Vercel; body function juga maks 4,5 MB
-  sedangkan video/buku boleh 50 MB. Rencana: direct upload browser ke
-  Vercel Blob private, pipeline karantina → scan → sanitasi async,
-  serving tetap lewat `/api/media/[id]` agar otorisasi tidak berubah.
-  Sampai itu jadi, fitur upload tidak berfungsi di Vercel.
-- **Scan malware & ffprobe**: butuh layanan/worker eksternal; standar
-  "file mentah tidak di-decode sebelum lolos scan" dipertahankan.
-- **Export/import besar** (>4,5 MB): generate ke Blob lalu beri link.
+- Upload admin langsung browser → Blob private `quarantine/<uuid>.bin`
+  (token dari `/api/admin/media/upload-token`, izin purpose yang sama),
+  melewati batas body function 4,5 MB untuk video/buku 50 MB.
+  `/api/admin/media/finalize` mengambil karantina, memindai byte mentah
+  (scan API, fail-closed), sanitasi, simpan hasil akhir private di
+  `media/<2>/<id>.<ext>`, tulis baris DB + audit, hapus karantina.
+  Upload publik/event memakai pipeline yang sama lewat byte multipart.
+- Serving tetap `/api/media/[id]` dengan otorisasi + Range yang sama;
+  byte dibaca dari Blob, fallback file lokal untuk media lama.
+- Tanpa `BLOB_READ_WRITE_TOKEN`, jalur `MEDIA_ROOT` lokal bekerja
+  seperti semula (VPS/dev). Di Vercel tanpa Blob, upload 503 jelas.
+- Video: ffprobe bila ada; bila tidak, parser container JS
+  (ISO BMFF + EBML: codec, dimensi, durasi) dengan fail-closed 503
+  bila struktur tidak dapat dipastikan.
+- Export >4 MB disimpan private di Blob `exports/…`, diunduh lewat
+  `/api/admin/export/download` dengan izin yang sama.
+- Semaphore media dihitung di database (batas admin 2/antre 8,
+  publik 1/antre 4 — sama seperti sebelumnya) agar berlaku antar
+  instance; tanpa `DATABASE_URL` (test/dev) kembali in-memory.
+- Recover superuser: `POST /api/setup/recover-superuser` dengan
+  `Authorization: Bearer $CRON_SECRET` dan body `{"password":"…"}` —
+  logika sama seperti CLI, semua sesi dicabut.
+
+## Yang masih perlu layanan/keputusan Boss
+
+- **Blob store**: buat/connect di dashboard (private) agar
+  `BLOB_READ_WRITE_TOKEN` terpasang.
+- **Scan API**: akun layanan scan malware + `SCAN_API_URL/KEY`;
+  sampai ada, upload di Vercel menolak 503 (fail-closed, disengaja).
+- **Import besar** (members/inventory/public-site): masih multipart
+  server; file >4,5 MB perlu pola direct-upload yang sama.
 - **Backup**: pakai point-in-time restore/branch Neon, bukan pg_dump.
-- **Semaphore media in-memory**: per-instance di Vercel; pindah ke
-  DB/Upstash bila perlu konsistensi global.
+- **Parity checklist** sebelum go-live publik: auth/bootstrap,
+  members, inventory, loans+invoice, events+upload, recruitment,
+  campaigns+donation proof, books, media foto/video/buku, email
+  reset, export besar, cron manual dengan `CRON_SECRET`.
 
 ## Sinkronisasi dari `wapala_dev`
 
