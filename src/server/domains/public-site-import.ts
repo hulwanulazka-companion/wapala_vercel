@@ -64,6 +64,7 @@ export async function importPublicSite(bundleRoot: string, apply = false) {
   const checksum = (await readFile(await checkedPath(root, "manifest.sha256"), "utf8")).trim();
   if (hash(raw) !== checksum) throw Error("Manifest checksum mismatch");
   const manifest = parsePublicSiteManifest(raw);
+  const assets = new Map(manifest.assets.map((a) => [a.sourceUrl, a]));
   const db = getDb();
   const [existingGenerations, existingAlbums] = await Promise.all([
     db.generation.findMany(),
