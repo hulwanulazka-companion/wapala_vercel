@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { scanMediaBytes } from "../src/server/media/scanner";
+import { scanMediaBytes, scanTimeoutMs } from "../src/server/media/scanner";
 
 const bytes = Buffer.from("fake-file-bytes");
 const envKeys = ["SCAN_API_KEY", "SCAN_API_URL", "VERCEL", "MEDIA_SCANNER"] as const;
@@ -100,4 +100,10 @@ test("no API key on Vercel fails closed without calling the API", async () => {
     await assert.rejects(scanMediaBytes(bytes), rejectsWith(503));
   });
   assert.equal(called, false);
+});
+
+test("scan timeout is short for photos and longer for large files", () => {
+  assert.equal(scanTimeoutMs(121 * 1024), 30000);
+  assert.equal(scanTimeoutMs(5 * 1024 * 1024), 30000);
+  assert.equal(scanTimeoutMs(50 * 1024 * 1024), 120000);
 });

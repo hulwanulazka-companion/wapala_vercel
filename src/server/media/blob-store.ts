@@ -22,11 +22,16 @@ export async function putMediaBlob(pathname: string, bytes: Buffer, contentType:
     addRandomSuffix: false,
     allowOverwrite: false,
     multipart: bytes.length > 8 * 1024 * 1024,
+    abortSignal: AbortSignal.timeout(bytes.length > 8 * 1024 * 1024 ? 120000 : 30000),
   });
 }
 export async function getMediaBlobBytes(pathname: string): Promise<Buffer | null> {
   if (!blobConfigured()) return null;
-  const result = await get(pathname, { access: "private", useCache: false }).catch(() => null);
+  const result = await get(pathname, {
+    access: "private",
+    useCache: false,
+    abortSignal: AbortSignal.timeout(30000),
+  }).catch(() => null);
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   return Buffer.from(await new Response(result.stream).arrayBuffer());
 }
@@ -36,16 +41,17 @@ export async function getMediaBlobStream(pathname: string, range?: string) {
     access: "private",
     useCache: false,
     ...(range ? { headers: { range } } : {}),
+    abortSignal: AbortSignal.timeout(30000),
   }).catch(() => null);
   if (!result || !result.stream) return null;
   return result;
 }
 export async function mediaBlobSize(pathname: string): Promise<number | null> {
   if (!blobConfigured()) return null;
-  const info = await head(pathname).catch(() => null);
+  const info = await head(pathname, { abortSignal: AbortSignal.timeout(15000) }).catch(() => null);
   return info ? info.size : null;
 }
 export async function deleteMediaBlob(pathname: string) {
   if (!blobConfigured()) return;
-  await del(pathname).catch(() => {});
+  await del(pathname, { abortSignal: AbortSignal.timeout(15000) }).catch(() => {});
 }

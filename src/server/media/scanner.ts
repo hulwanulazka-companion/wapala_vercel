@@ -71,6 +71,8 @@ const cloudmersiveEndpoint = () => {
     ? override
     : `${override}/virus/scan/file`;
 };
+export const scanTimeoutMs = (byteLength: number) =>
+  byteLength > 5 * 1024 * 1024 ? 120000 : 30000;
 export async function scanMediaBytes(bytes: Buffer): Promise<void> {
   const apiKey = process.env.SCAN_API_KEY;
   if (apiKey) {
@@ -86,9 +88,9 @@ export async function scanMediaBytes(bytes: Buffer): Promise<void> {
         method: "POST",
         headers: { Apikey: apiKey },
         body: form,
-        // File s.d. 50MB (video/buku); Cloudmersive memindai in-memory,
-        // beri ruang untuk unggah + scan tanpa menggantung function.
-        signal: AbortSignal.timeout(120000),
+        // Foto kecil harus cepat gagal bila layanan scan lambat; file
+        // besar (video/buku s.d. 50MB) diberi ruang unggah + scan.
+        signal: AbortSignal.timeout(scanTimeoutMs(bytes.length)),
       });
     } catch {
       throw new DomainError("SCANNER_UNAVAILABLE", 503, unavailableMessage);

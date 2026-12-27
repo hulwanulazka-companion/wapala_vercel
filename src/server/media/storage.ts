@@ -100,7 +100,7 @@ async function acquireDbSlot(kind: MediaSlotKind): Promise<() => Promise<void>> 
   const bucket = Math.floor(Date.now() / 300000),
     key = `media-slot:${kind}:${bucket}`,
     expiresAt = new Date((bucket + 1) * 300000),
-    deadline = Date.now() + 120000;
+    deadline = Date.now() + 30000;
   let queued = false;
   for (;;) {
     const rows = await getDb().$queryRaw<Array<{ count: number }>>`
@@ -125,12 +125,19 @@ async function acquireDbSlot(kind: MediaSlotKind): Promise<() => Promise<void>> 
         );
       }
     }
-    if (Date.now() > deadline)
+    if (Date.now() > deadline) {
+      // Lepaskan hitungan antrean agar tidak bocor dan memblokir
+      // pengunggah berikutnya selama sisa jendela lease.
+      await getDb()
+        .$executeRaw`UPDATE "SecurityThrottle" SET count=GREATEST(count-1,0) WHERE key=${key + ":queue"}`.catch(
+        () => {},
+      );
       throw new DomainError(
         "MEDIA_BUSY",
         429,
         "Ada berkas yang sedang diperiksa. Coba beberapa saat lagi.",
       );
+    }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
   if (queued)
