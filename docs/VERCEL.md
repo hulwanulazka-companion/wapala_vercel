@@ -102,13 +102,43 @@ yang benar, dan menolak jalan sama sekali bila `CRON_SECRET` kosong.
   `BLOB_READ_WRITE_TOKEN` terpasang.
 - **Scan API**: akun layanan scan malware + `SCAN_API_URL/KEY`;
   sampai ada, upload di Vercel menolak 503 (fail-closed, disengaja).
-- **Import besar** (members/inventory/public-site): masih multipart
+- **Import besar** (members/inventory): masih multipart
   server; file >4,5 MB perlu pola direct-upload yang sama.
+  Import paket publik sudah ada endpoint server-side (di bawah).
 - **Backup**: pakai point-in-time restore/branch Neon, bukan pg_dump.
 - **Parity checklist** sebelum go-live publik: auth/bootstrap,
   members, inventory, loans+invoice, events+upload, recruitment,
   campaigns+donation proof, books, media foto/video/buku, email
   reset, export besar, cron manual dengan `CRON_SECRET`.
+
+## Import paket aset publik (server-side)
+
+Paket `import-packages/wapala-public-site/` (21 angkatan, 22 album,
+129 foto) diimpor lewat endpoint terproteksi `CRON_SECRET`, pengganti
+CLI `import:public-site` di Vercel. Manifest + aset diambil dari raw
+GitHub repo publik ini (branch `main`), SHA-256 diverifikasi per aset,
+gambar di-scan (`SCAN_API_*` wajib untuk apply — tanpa itu apply
+fail-closed 503), dioptimalkan WebP, disimpan ke Blob private, serving
+tetap `/api/media/[id]`. Idempotent: yang sudah terimport dilewati,
+edit manual tidak ditimpa. Proses per batch (default 3 item, maks 10;
+generations dulu lalu albums):
+
+```bash
+# 1. Dry-run (tanpa menulis apa pun), ulangi dengan nextCursor:
+curl -X POST https://wapala-vercel.vercel.app/api/setup/import-public-site \
+  -H "Authorization: Bearer $CRON_SECRET" -H "content-type: application/json" \
+  -d '{"cursor":"0"}'
+# 2. Apply per batch sampai "nextCursor": null:
+curl -X POST https://wapala-vercel.vercel.app/api/setup/import-public-site \
+  -H "Authorization: Bearer $CRON_SECRET" -H "content-type: application/json" \
+  -d '{"apply":true,"cursor":"0"}'
+```
+
+Respons: `{ ok, apply, manifestSha256, cursor, nextCursor,
+batch:{items,total}, generations:{add,skip}, albums:{add,skip},
+media:{add,reuse} }`. Tanpa secret: 401; `CRON_SECRET` belum diatur:
+503. Prasyarat apply: Blob store ter-connect + `SCAN_API_URL/KEY`
+terpasang, lalu redeploy.
 
 ## Sinkronisasi dari `wapala_dev`
 

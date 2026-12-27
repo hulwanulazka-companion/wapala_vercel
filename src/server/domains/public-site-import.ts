@@ -1,6 +1,5 @@
 import "server-only";
-import { z } from "zod";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { readFile, mkdir, writeFile, lstat, realpath } from "node:fs/promises";
 import { join, relative, isAbsolute, dirname } from "node:path";
 import { getDb } from "../db";
@@ -10,80 +9,19 @@ import { sanitizeImage } from "../media/validation";
 import { scanMediaDirectory } from "../media/scanner";
 import { contentFields } from "./records";
 import sharp from "sharp";
+import {
+  parsePublicSiteManifest,
+  publicSiteHash as hash,
+  publicSiteMediaId,
+  publicSiteSource,
+} from "./public-site-manifest";
+export {
+  parsePublicSiteManifest,
+  publicSiteManifestSchema,
+  publicSiteMediaId,
+  publicSiteSource,
+} from "./public-site-manifest";
 
-const source = "https://www.wapalatelkomuniversity.org";
-const sourceUrl = z.url().refine((value) => {
-  const u = new URL(value);
-  return (
-    u.protocol === "https:" &&
-    ["www.wapalatelkomuniversity.org", "dskozecjuuogndcaqguc.supabase.co"].includes(u.hostname) &&
-    !u.username &&
-    !u.password &&
-    !u.port
-  );
-});
-const asset = z.object({
-  sourceUrl,
-  file: z.string().regex(/^assets\/[a-f0-9]{64}\.(png|jpg|webp)$/),
-  sha256: z.string().regex(/^[a-f0-9]{64}$/),
-  mime: z.enum(["image/png", "image/jpeg", "image/webp"]),
-  bytes: z
-    .number()
-    .int()
-    .min(1)
-    .max(20 * 1024 * 1024),
-});
-export const publicSiteManifestSchema = z.object({
-  version: z.literal(1),
-  source: z.literal(source),
-  fetchedAt: z.iso.datetime(),
-  coverage: z.object({
-    generations: z.number().int(),
-    albums: z.number().int(),
-    expectedAlbums: z.number().int(),
-    pages: z.number().int(),
-    photos: z.number().int(),
-  }),
-  generations: z
-    .array(
-      z.object({
-        sourceKey: z.string().regex(/^generation:\d+$/),
-        number: z.string().regex(/^\d+$/),
-        name: z.string().min(1).max(300),
-        label: z.string().max(300),
-        year: z.number().int().nullable(),
-        description: z.string().max(10000),
-        sourceUrl,
-        imageUrl: sourceUrl,
-      }),
-    )
-    .max(500),
-  albums: z
-    .array(
-      z.object({
-        sourceKey: z.string().regex(/^album:[a-z0-9-]+$/),
-        sourceId: z.string().regex(/^[a-z0-9-]+$/),
-        sourceUrl,
-        title: z.string().min(1).max(300),
-        description: z.string().max(10000),
-        category: z.string().max(300),
-        location: z.string().max(300),
-        activityDate: z.union([z.literal(""), z.iso.date()]),
-        uploadedAt: z.union([z.literal(""), z.iso.date()]),
-        year: z.number().int().nullable(),
-        expectedPhotos: z.number().int().min(1).max(500),
-        coverUrl: sourceUrl,
-        photos: z.array(z.object({ url: sourceUrl, caption: z.string().max(10000) })).max(500),
-      }),
-    )
-    .max(1000),
-  assets: z.array(asset).max(5000),
-});
-const hash = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
-const mediaId = (checksum: string) => {
-  const h = hash("wapala-public-source-image:" + checksum);
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
-};
 async function checkedPath(root: string, path: string) {
   const full = join(root, path);
   const stat = await lstat(full);
@@ -93,43 +31,39 @@ async function checkedPath(root: string, path: string) {
   if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw Error("Bundle path escaped root");
   return resolved;
 }
+export async function preparePublicSiteImage(bytes: Buffer, mime: string) {
+  let imageBytes = bytes,
+    imageMime: string = mime;
+  // Trusted operator bundles may retain larger source originals; public upload
+  // limits stay unchanged. Originals are still scanned before any data write.
+  if (bytes.length > 5 * 1024 * 1024) {
+    const image = sharp(bytes, {
+      limitInputPixels: 24000000,
+      failOn: "error",
+    });
+    const metadata = await image.metadata();
+    if ((metadata.pages || 1) > 1) throw Error("Animated source image unsupported");
+    imageBytes = await image
+      .rotate()
+      .resize({
+        width: 2400,
+        height: 2400,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .webp({ quality: 90 })
+      .toBuffer();
+    imageMime = "image/webp";
+  }
+  return sanitizeImage(imageBytes, imageMime);
+}
 export async function importPublicSite(bundleRoot: string, apply = false) {
   const root = await realpath(bundleRoot);
   const raw = await readFile(await checkedPath(root, "manifest.json"));
   if (raw.length > 10 * 1024 * 1024) throw Error("Manifest too large");
   const checksum = (await readFile(await checkedPath(root, "manifest.sha256"), "utf8")).trim();
   if (hash(raw) !== checksum) throw Error("Manifest checksum mismatch");
-  const manifest = publicSiteManifestSchema.parse(JSON.parse(raw.toString("utf8")));
-  if (manifest.assets.reduce((n, a) => n + a.bytes, 0) > 500 * 1024 * 1024)
-    throw Error("Bundle exceeds 500 MB import budget");
-  if (
-    manifest.coverage.generations !== manifest.generations.length ||
-    manifest.coverage.albums !== manifest.albums.length ||
-    (manifest.coverage.expectedAlbums &&
-      manifest.coverage.expectedAlbums !== manifest.albums.length) ||
-    manifest.coverage.photos !== manifest.albums.reduce((n, a) => n + a.photos.length, 0)
-  )
-    throw Error("Incomplete source coverage");
-  if (
-    new Set(manifest.generations.map((g) => Number(g.number))).size !==
-      manifest.generations.length ||
-    new Set(manifest.albums.map((a) => a.sourceId)).size !== manifest.albums.length ||
-    new Set(manifest.assets.map((a) => a.sourceUrl)).size !== manifest.assets.length
-  )
-    throw Error("Duplicate source identifiers");
-  for (const album of manifest.albums)
-    if (
-      album.expectedPhotos !== album.photos.length ||
-      !album.photos.some((p) => p.url === album.coverUrl)
-    )
-      throw Error("Incomplete album photos");
-  const assets = new Map(manifest.assets.map((a) => [a.sourceUrl, a]));
-  const requested = [
-    ...manifest.generations.map((g) => g.imageUrl),
-    ...manifest.albums.flatMap((a) => [a.coverUrl, ...a.photos.map((p) => p.url)]),
-  ];
-  for (const url of requested)
-    if (!assets.has(url)) throw Error("Referenced photo absent from bundle");
+  const manifest = parsePublicSiteManifest(raw);
   const db = getDb();
   const [existingGenerations, existingAlbums] = await Promise.all([
     db.generation.findMany(),
@@ -140,14 +74,14 @@ export async function importPublicSite(bundleRoot: string, apply = false) {
   ]);
   for (const row of manifest.generations) {
     const old = existingGenerations.find((g) => g.number === Number(row.number));
-    if (old && old.sourceKey !== source + "#" + row.sourceKey)
+    if (old && old.sourceKey !== publicSiteSource + "#" + row.sourceKey)
       throw Error("Generation number already belongs to another source");
   }
   const generations = manifest.generations.filter(
     (g) => !existingGenerations.some((e) => e.number === Number(g.number)),
   );
   const albums = manifest.albums.filter(
-    (a) => !existingAlbums.some((e) => e.sourceId === source + "/album#" + a.sourceId),
+    (a) => !existingAlbums.some((e) => e.sourceId === publicSiteSource + "/album#" + a.sourceId),
   );
   const report = {
     apply,
@@ -183,7 +117,7 @@ export async function importPublicSite(bundleRoot: string, apply = false) {
       bytes = await readFile(path);
     if (bytes.length !== item.bytes || hash(bytes) !== item.sha256)
       throw Error("Image checksum mismatch: " + item.file);
-    const id = mediaId(item.sha256),
+    const id = publicSiteMediaId(item.sha256),
       old = await db.media.findUnique({ where: { id } });
     if (old) {
       if (
@@ -199,30 +133,7 @@ export async function importPublicSite(bundleRoot: string, apply = false) {
     }
     if (scannedHashes.has(item.sha256)) continue;
     scannedHashes.add(item.sha256);
-    let imageBytes = bytes,
-      imageMime: string = item.mime;
-    // Trusted operator bundles may retain larger source originals; public upload
-    // limits stay unchanged. Originals are still scanned before any data write.
-    if (bytes.length > 5 * 1024 * 1024) {
-      const image = sharp(bytes, {
-        limitInputPixels: 24000000,
-        failOn: "error",
-      });
-      const metadata = await image.metadata();
-      if ((metadata.pages || 1) > 1) throw Error("Animated source image unsupported");
-      imageBytes = await image
-        .rotate()
-        .resize({
-          width: 2400,
-          height: 2400,
-          fit: "inside",
-          withoutEnlargement: true,
-        })
-        .webp({ quality: 90 })
-        .toBuffer();
-      imageMime = "image/webp";
-    }
-    const result = await sanitizeImage(imageBytes, imageMime);
+    const result = await preparePublicSiteImage(bytes, item.mime);
     prepared.set(url, { ...result, id, originalHash: item.sha256 });
     report.media.add++;
   }
@@ -271,13 +182,13 @@ export async function importPublicSite(bundleRoot: string, apply = false) {
           },
         });
       }
-      const url = (value: string) => "/api/media/" + mediaId(assets.get(value)!.sha256);
+      const url = (value: string) => "/api/media/" + publicSiteMediaId(assets.get(value)!.sha256);
       for (const row of generations) {
         const old = await tx.generation.findUnique({
           where: { number: Number(row.number) },
         });
         if (old) {
-          if (old.sourceKey !== source + "#" + row.sourceKey)
+          if (old.sourceKey !== publicSiteSource + "#" + row.sourceKey)
             throw Error("Generation source conflict");
           continue;
         }
@@ -290,12 +201,12 @@ export async function importPublicSite(bundleRoot: string, apply = false) {
             description: row.description,
             photo: url(row.imageUrl),
             sourceUrl: row.sourceUrl,
-            sourceKey: source + "#" + row.sourceKey,
+            sourceKey: publicSiteSource + "#" + row.sourceKey,
           },
         });
       }
       for (const row of albums) {
-        const sourceId = source + "/album#" + row.sourceId;
+        const sourceId = publicSiteSource + "/album#" + row.sourceId;
         if (
           await tx.contentRecord.findUnique({
             where: { kind_sourceId: { kind: "galeri", sourceId } },
