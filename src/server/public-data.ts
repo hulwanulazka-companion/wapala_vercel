@@ -14,6 +14,9 @@ const strings = (value: Prisma.JsonValue): Record<string, string> => {
       .map(([k, v]) => [k, Array.isArray(v) ? JSON.stringify(v) : String(v)]),
   );
 };
+// Logo WAPALA ter-bundle di repo (public/images/logo.png); dipakai sebagai
+// default bila logo belum diunggah lewat Pengaturan.
+export const DEFAULT_LOGO_URL = "/images/logo.png";
 // Branding read-only untuk segmen non-publik (portal login, admin) supaya logo
 // memakai sumber logoUrl yang sama dengan website publik.
 // Fail-soft: logo adalah branding non-kritis; bila database tidak terjangkau,
@@ -24,9 +27,9 @@ export async function brandLogoUrl() {
       where: { id: 1 },
       select: { config: true },
     });
-    return strings(settings?.config || {}).logoUrl || "";
+    return strings(settings?.config || {}).logoUrl || DEFAULT_LOGO_URL;
   } catch {
-    return "";
+    return DEFAULT_LOGO_URL;
   }
 }
 export async function publicState() {
@@ -94,6 +97,7 @@ export async function publicState() {
     "profileMissions",
   ] as const)
     state.settings[key] = config[key] || "";
+  if (!state.settings.logoUrl) state.settings.logoUrl = DEFAULT_LOGO_URL;
   state.settings.managementPeriod = settings ? String(settings.managementYear) : "";
   state.settings.recruitmentActive = !!period;
   state.settings.period = period ? String(period.year) : "";
