@@ -12,9 +12,9 @@
 
 ## Deployment Vercel
 
-Target perubahan repo `hulwanulazka-companion/wapala_vercel`. Branch `staging` sudah dinonaktifkan; perubahan diuji lewat CI/Preview PR lalu masuk ke `main` (Production) setelah ACC.
+Target perubahan repo `hulwanulazka-companion/wapala_vercel`. Branch `staging` aktif sebagai Preview tanpa migrasi; perubahan diuji lewat CI/Preview lalu masuk ke `main` (Production) setelah ACC.
 
-Jangan arahkan Preview ke database Neon Production. Preview per PR tidak memakai env database Production; cadangkan database (Neon branch/point-in-time restore) sebelum migration berisiko. Migrasi `202610170001_editorial_workflow` hanya menambahkan kolom dan indeks; tidak menghapus/mengganti kolom lama. Rollback kode tidak mengembalikan database.
+Jangan arahkan Preview/staging ke database Neon Production. Preview/staging tidak memakai env database Production; cadangkan database (Neon branch/point-in-time restore) sebelum migration berisiko. Migrasi `202610170001_editorial_workflow` hanya menambahkan kolom dan indeks; tidak menghapus/mengganti kolom lama. Rollback kode tidak mengembalikan database.
 
 Kolom `fields` tetap menyimpan struktur yang dapat dibaca/diedit main lama. Metadata baru disimpan di `contentMeta`, revisi belum disetujui di `draftFields`. Salinan publik tetap pada `fields` selama revisi. Bila main lama mengubah isi/gambar setelah rollback, metadata rich text/media yang sudah tidak sesuai diabaikan oleh versi baru agar perubahan lama tidak tertimpa tampilan usang.
 
@@ -24,7 +24,7 @@ Unggah MP4 memakai `ffprobe` bila tersedia di runtime (jalur executable dapat di
 
 Jalankan di checkout lokal/CI dengan Node.js ≥ 22: `npm run db:generate`, `npm test`, `npm run typecheck`, `npm run lint -- --max-warnings=0`, `npm run format:check`, `npm run build`. Setelah deploy periksa health, alur anggota → Multimedia → publik, filter tag, album landscape/portrait, PDF, dan sampul formulir event.
 
-`scripts/content-integration.ts` adalah harness database terisolasi lokal. Harness menolak host nonlokal dan database tanpa akhiran `_test`. Jangan arahkan ke database produksi. Untuk pengujian, gunakan database/schema terisolasi dengan izin yang sesuai, atau UAT melalui Preview PR dengan record uji yang jelas.
+`scripts/content-integration.ts` adalah harness database terisolasi lokal. Harness menolak host nonlokal dan database tanpa akhiran `_test`. Jangan arahkan ke database produksi. Untuk pengujian, gunakan database/schema terisolasi dengan izin yang sesuai, atau UAT melalui Preview dengan record uji yang jelas.
 
 ## Bahan divisi
 

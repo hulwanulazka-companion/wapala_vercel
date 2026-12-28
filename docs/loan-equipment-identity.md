@@ -8,7 +8,7 @@ Migration `202610180001_loan_equipment_identity` hanya menambahkan kolom JSONB `
 
 ## Pemeriksaan
 
-Sebelum rilis, jalankan generate Prisma, typecheck, test, dan build di checkout lokal atau CI. Migration bersifat additive; staging sudah dinonaktifkan dan Preview tidak menjalankan migration.
+Sebelum rilis, jalankan generate Prisma, typecheck, test, dan build di checkout lokal atau CI. Migration bersifat additive; staging aktif sebagai Preview tanpa menjalankan migration.
 
 - Isi tiga baris Carabiner dengan jenis/kode berbeda; unggah foto alat sebenarnya.
 - Cari Carabiner dan filter tiap jenis. Pilih jumlah Screw, lanjut lewat panel kanan, pastikan jenis/kode tampil di ringkasan.

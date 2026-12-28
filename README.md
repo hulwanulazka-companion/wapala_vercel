@@ -39,7 +39,7 @@ media.
 | Data | Neon PostgreSQL + Prisma 7 (driver adapter `pg`) |
 | Media | Vercel Blob private (wajib untuk upload di Vercel) |
 | Keamanan | Argon2, cookie sesi HttpOnly, CSRF same-origin, throttling persisten, audit log, HSTS, `poweredByHeader: false` |
-| Otomasi | Vercel Cron + GitHub Actions CI (push/PR ke `main`) |
+| Otomasi | Vercel Cron + GitHub Actions CI (push/PR ke `main` dan `staging`) |
 
 ## Arsitektur deployment
 
@@ -50,14 +50,16 @@ flowchart LR
   C --> D[prisma migrate deploy]
   D --> E[next build]
   E --> F[Vercel Functions + CDN]
+  G[git push ke staging] --> H[Vercel Preview build<br/>tanpa migrate]
+  H --> I[Preview URL]
   F --> J[(Neon Postgres)]
   F --> K[(Vercel Blob private)]
 ```
 
 - `main` → Production (auto-deploy), termasuk `prisma migrate deploy`.
-- Branch `staging` sudah dinonaktifkan dan dihapus. Preview hanya dibuat per
-  pull request, tanpa migrasi dan tanpa akses ke database Production; lihat
-  [docs/VERCEL.md](docs/VERCEL.md).
+- `staging` → Preview (auto-deploy), tanpa migrasi. Jangan arahkan Preview ke
+  database Production; pasang database Neon terpisah untuk staging sebelum
+  dipakai menguji data. Lihat [docs/VERCEL.md](docs/VERCEL.md).
 
 Repo ini hanya jalur deploy Vercel. Tidak ada dukungan VPS, Docker, atau
 self-host; database dan media memakai layanan terkelola Neon dan Vercel Blob.
@@ -158,18 +160,20 @@ benar; secret kosong dan secret salah sama-sama mendapat 401 generik. Endpoint
 
 | Branch | Peran |
 | --- | --- |
+| `staging` | Pengembangan dan uji Preview Vercel |
 | `main` | Production Vercel |
 
-Branch `staging` sudah dinonaktifkan dan dihapus. Perubahan masuk lewat pull
-request ke `main`: CI dan Preview Vercel berjalan tanpa migrasi, lalu setelah
-disetujui di-merge dan deploy ke Production.
+Alur: perubahan di `staging` → uji di Preview → setujui → merge ke `main` →
+deploy Production. Branch `staging` saat ini disamakan dengan `main`; jangan
+menjalankan migration destruktif dari `staging` selama Preview belum memakai
+database terpisah.
 
 ## CI
 
 Workflow `.github/workflows/ci.yml` berjalan otomatis untuk push dan pull
-request ke `main`: `npm ci`, `prisma generate`, `npm audit` untuk seluruh
-dependensi, test, typecheck, lint, format check, dan build dengan env dummy.
-Dependabot membuka PR pembaruan dependensi mingguan ke `main` (grup
+request ke `main` dan `staging`: `npm ci`, `prisma generate`, `npm audit` untuk
+seluruh dependensi, test, typecheck, lint, format check, dan build dengan env
+dummy. Dependabot membuka PR pembaruan dependensi mingguan ke `main` (grup
 minor/patch production dan development).
 
 ## Struktur repositori
