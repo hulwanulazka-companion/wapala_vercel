@@ -2,6 +2,9 @@
   "name": "wapala-website",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --conditions=react-server --import tsx --test tests/*.test.ts src/lib/*.test.ts src/server/media/*.test.ts",
     "test:delete:integration": "node --conditions=react-server --import tsx scripts/delete-integration.ts",
@@ -36,8 +39,8 @@
     "exceljs": "^4.4.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.468.0",
-    "next": "16.4.0",
-    "nodemailer": "10.1.0",
+    "next": "^16.5.3",
+    "nodemailer": "^11.4.1",
     "pdfjs-dist": "^6.4.299",
     "pg": "8.23.1",
     "qrcode": "^1.5.4",
@@ -50,11 +53,16 @@
   },
   "overrides": {
     "deepmerge-ts": "8.0.2",
-    "mysql2": "3.24.5",
+    "mysql2": "3.27.0",
     "@xmldom/xmldom": "^0.9.12",
     "exceljs": {
       "uuid": "^11.1.1"
-    }
+    },
+    "effect": "3.22.6",
+    "unzipper": "^0.12.5",
+    "dompurify": "^3.5.2",
+    "fast-uri": "^3.1.9",
+    "semver": "^7.8.6"
   },
   "allowScripts": {
     "@prisma/engines": true,
@@ -65,14 +73,13 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "@types/nodemailer": "8.0.2",
     "@types/pg": "8.23.1",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@types/yauzl": "3.4.0",
     "eslint": "^9.0.0",
-    "eslint-config-next": "16.4.0",
+    "eslint-config-next": "^16.5.3",
     "prettier": "^3.9.10",
     "prisma": "7.10.0",
     "tsx": "^4.20.0",

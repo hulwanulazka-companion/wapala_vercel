@@ -9,7 +9,7 @@ export const maxDuration = 300;
 // Terproteksi CRON_SECRET yang sama seperti bootstrap/recover.
 // Body: { apply?: boolean, cursor?: string, limit?: number }
 // Default dry-run (tanpa menulis). Panggil berulang dengan nextCursor
-// sampai null. Apply fail-closed 503 selama SCAN_API belum terpasang.
+// sampai null. Apply memerlukan penyimpanan media (Vercel Blob) yang siap.
 const bodySchema = z.object({
   apply: z.boolean().optional(),
   cursor: z.string().regex(/^\d+$/).optional(),

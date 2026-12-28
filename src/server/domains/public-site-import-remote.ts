@@ -3,7 +3,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { getDb } from "../db";
 import { writeAudit } from "../audit";
 import { DomainError } from "../errors";
-import { scanMediaBytes } from "../media/scanner";
 import {
   blobConfigured,
   getMediaBlobBytes,
@@ -27,7 +26,8 @@ import {
 // Manifest + aset diambil dari raw GitHub, SHA-256 diverifikasi terhadap
 // manifest sebelum diproses. Perilaku sama dengan importer CLI lokal:
 // dry-run tanpa menulis, idempotent, edit manual tidak ditimpa, konflik
-// nomor angkatan dilaporkan (bukan overwrite), scan wajib fail-closed.
+// nomor angkatan dilaporkan (bukan overwrite). Pemindaian AV eksternal
+// dinonaktifkan; validasi format dan sanitasi gambar tetap berjalan.
 export const publicSitePackageBase =
   "https://raw.githubusercontent.com/hulwanulazka-companion/wapala_vercel/main/import-packages/wapala-public-site/";
 const hash = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
@@ -141,9 +141,7 @@ export async function importPublicSiteRemote(options: {
       report.media.add++;
       continue;
     }
-    // Byte mentah di-scan dulu (fail-closed 503 bila SCAN_API belum
-    // terpasang), baru di-decode/dioptimalkan — sama seperti upload.
-    await scanMediaBytes(bytes);
+    // Gambar divalidasi/di-decode dan dioptimalkan sebelum disimpan.
     const result = await preparePublicSiteImage(bytes, item.mime);
     prepared.set(url, { ...result, id, originalHash: item.sha256 });
     report.media.add++;

@@ -7,11 +7,11 @@ Snapshot situs `https://www.wapalatelkomuniversity.org`, dikumpulkan 14 Oktober 
 - 150 berkas gambar asli, sekitar 150 MB. Manifest menyimpan SHA-256 setiap berkas.
 - Kategori dan tahun album disalin dari sumber. Tanggal kegiatan tepat, lokasi, dan tahun angkatan yang tidak disediakan sumber tetap kosong; tidak ditebak.
 
-`source-pages/` berisi snapshot HTML untuk audit; HTML ini tidak dijalankan oleh aplikasi. `assets/` berisi gambar asli; aplikasi menyimpan salinan WebP yang dioptimalkan setelah pemindaian antivirus. Tidak ada data `Src`, CSV anggota, password, token, atau konfigurasi database dalam paket.
+`source-pages/` berisi snapshot HTML untuk audit; HTML ini tidak dijalankan oleh aplikasi. `assets/` berisi gambar asli; aplikasi menyimpan salinan WebP yang sudah divalidasi dan dioptimalkan. Tidak ada data `Src`, CSV anggota, password, token, atau konfigurasi database dalam paket.
 
 ## Import setelah deployment
 
-Gunakan source aplikasi yang sudah memuat migration `202610140003_public_source_generations` dan `scripts/import-public-site.ts`. Pasang dependensi aplikasi (`npm ci`), generate Prisma (`npm run db:generate`), lalu jalankan migration (`npm run db:migrate`). Konfigurasi DATABASE_URL, MEDIA_ROOT dan MEDIA_SCANNER harus sama dengan aplikasi yang berjalan. Scanner wajib tersedia; import tidak melewati pemeriksaan malware.
+Gunakan source aplikasi yang sudah memuat migration `202610140003_public_source_generations` dan `scripts/import-public-site.ts`. Pasang dependensi aplikasi (`npm ci`), generate Prisma (`npm run db:generate`), lalu jalankan migration (`npm run db:migrate`). Konfigurasi DATABASE_URL dan MEDIA_ROOT (atau BLOB_READ_WRITE_TOKEN untuk Vercel Blob) harus sama dengan aplikasi yang berjalan. Pemindaian antivirus eksternal dinonaktifkan; validasi format dan sanitasi tetap berjalan. Di Vercel, gunakan endpoint server-side `POST /api/setup/import-public-site` (lihat docs/VERCEL.md) alih-alih CLI.
 
 Revision aplikasi terkait: commit `a55f86d` pada staging. Promosikan kode yang
 disetujui ke branch deployment terlebih dahulu; branch Agents sendiri bukan
@@ -38,8 +38,6 @@ NODE_ENV=production node import.mjs --app /path/to/aplikasi --apply --allow-prod
 ```
 
 Default selalu dry-run, tanpa perubahan database/media. Ambil backup database dan folder media sebelum import production. Angkatan/album yang sudah pernah diimpor dilewati, sehingga pengeditan manual dan arsip tidak ditimpa. Nomor angkatan milik sumber lain menyebabkan konflik, bukan overwrite. Import ulang aman tanpa membuat duplikat. Penyimpanan database menggunakan satu transaksi; jika proses terhenti, berkas media identik yang tertinggal bisa dipakai kembali saat retry. Data manual yang sudah ada tetap dipertahankan.
-
-Untuk server RAM 2 GB, jalankan import sendiri ketika beban rendah, bukan bersamaan dengan build; scanner dapat membutuhkan memori besar. Belum ada klaim uji batas memori VPS sampai dilakukan di server tersebut.
 
 ## Koleksi ulang
 

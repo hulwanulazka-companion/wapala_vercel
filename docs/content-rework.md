@@ -6,25 +6,25 @@
 - Multimedia dapat menyunting, mengembalikan dengan catatan, atau menerbitkan. Pengajuan yang sedang ditinjau tidak dapat diubah anggota. Revisi artikel terbit tidak menggantikan salinan publik sampai disetujui.
 - Tag bersama: Gunung Hutan, SAR, Rock Climbing, Rafting, Caving, Konservasi. Tag galeri berlaku di tingkat album. Halaman divisi menampilkan berita dan album sesuai tag.
 - Album menerima foto, MP4, atau tautan posting Instagram/TikTok publik yang mengizinkan penyematan. Pilih Media utama dan Highlight beranda. Video landscape menggunakan seluruh area media unggulan; portrait tetap memperlihatkan album berikutnya pada desktop. Pemutar berhenti memicu perpindahan carousel saat aktif.
-- Foto maksimal 5 MB; MP4 maksimal 50 MB, 20 menit dan 4K. Server memeriksa container, codec dan dimensi setelah pemindaian. Video dimuat sesuai kebutuhan dan dilayani dengan byte ranges.
+- Foto maksimal 5 MB; MP4 maksimal 50 MB, 20 menit dan 4K. Server memeriksa container, codec dan dimensi serta memvalidasi/menyanitasi berkas sebelum disimpan. Video dimuat sesuai kebutuhan dan dilayani dengan byte ranges.
 - Pembaca PDF: sampul tunggal, dua halaman desktop/satu halaman ponsel, thumbnail, nomor halaman, zoom, layar penuh, keyboard/swipe. EPUB memakai pembaca sebelumnya.
 - Sampul event menjadi banner di atas formulir. Poster tetap pada informasi kegiatan.
 
-## Deployment InterServer
+## Deployment Vercel
 
-Target perubahan hanya `WapalaTUP/website_wapala`, branch `staging`. Tarik kode dengan `git pull --ff-only origin staging` sebelum build. Jangan merge atau deploy main sebelum ACC.
+Target perubahan repo `hulwanulazka-companion/wapala_vercel`. Branch `main` men-deploy Production; branch `staging` men-deploy Preview tanpa migrasi. Jangan merge ke `main` sebelum ACC.
 
-**Database staging/main sama.** Backup melalui menu 5 sebelum deploy migrasi. Migrasi `202610170001_editorial_workflow` hanya menambahkan kolom dan indeks; tidak menghapus/mengganti kolom lama. Rollback kode tidak mengembalikan database.
+**Preview/staging saat ini memakai database Neon yang sama dengan Production.** Cadangkan database (Neon branch/point-in-time restore) sebelum migration berisiko, atau pisahkan database Preview terlebih dahulu. Migrasi `202610170001_editorial_workflow` hanya menambahkan kolom dan indeks; tidak menghapus/mengganti kolom lama. Rollback kode tidak mengembalikan database.
 
 Kolom `fields` tetap menyimpan struktur yang dapat dibaca/diedit main lama. Metadata baru disimpan di `contentMeta`, revisi belum disetujui di `draftFields`. Salinan publik tetap pada `fields` selama revisi. Bila main lama mengubah isi/gambar setelah rollback, metadata rich text/media yang sudah tidak sesuai diabaikan oleh versi baru agar perubahan lama tidak tertimpa tampilan usang.
 
-Unggah MP4 memerlukan `ffprobe` (paket Ubuntu `ffmpeg`). Provisioning baru memasangnya. Server existing: `sudo apt-get update && sudo apt-get install -y ffmpeg`; verifikasi `ffprobe -version`. Jalur executable dapat ditentukan dengan `MEDIA_FFPROBE`. Tanpa alat ini unggahan video ditolak, bukan diterima tanpa pemeriksaan. Pengujian memakai fixture video pendek, bukan video milik pengguna.
+Unggah MP4 memakai `ffprobe` bila tersedia di runtime (jalur executable dapat ditentukan dengan `MEDIA_FFPROBE`). Bila `ffprobe` tidak tersedia, validator memakai parser container JS (ISO BMFF/EBML); struktur yang tidak dapat dipastikan ditolak. Pengujian memakai fixture video pendek, bukan video milik pengguna.
 
 ## Pemeriksaan
 
-Jalankan di VPS sesuai arahan operator: `npm run db:generate`, `npm test`, `npm run typecheck`, `npm run lint -- --max-warnings=0`, `npm run format:check`, `npm run build`. Setelah deploy periksa health, alur anggota → Multimedia → publik, filter tag, album landscape/portrait, PDF, dan sampul formulir event.
+Jalankan di checkout lokal/CI dengan Node.js ≥ 22: `npm run db:generate`, `npm test`, `npm run typecheck`, `npm run lint -- --max-warnings=0`, `npm run format:check`, `npm run build`. Setelah deploy periksa health, alur anggota → Multimedia → publik, filter tag, album landscape/portrait, PDF, dan sampul formulir event.
 
-`scripts/content-integration.ts` adalah harness database terisolasi lokal yang sempat dipakai sebelum instruksi VPS-only. Harness menolak host nonlokal dan database tanpa akhiran `_test`. Jangan arahkan ke database produksi. Untuk pengujian di VPS gunakan database/schema terisolasi dengan izin yang sesuai, atau UAT melalui aplikasi staging dengan record uji yang jelas.
+`scripts/content-integration.ts` adalah harness database terisolasi lokal. Harness menolak host nonlokal dan database tanpa akhiran `_test`. Jangan arahkan ke database produksi. Untuk pengujian, gunakan database/schema terisolasi dengan izin yang sesuai, atau UAT melalui aplikasi Preview dengan record uji yang jelas.
 
 ## Bahan divisi
 
@@ -41,15 +41,15 @@ Pengenalan dirangkum dari diktat WAPALA pada AnyFlip; ringkasan bukan salinan pe
 
 Migration `202610180003_album_video_media` memperluas constraint Media agar MP4 berpurpose `content-video` bisa tersimpan sebagai media publik. Migration sebelumnya hanya mengizinkan ekstensi WebP/PDF/EPUB dan media publik gambar WebP, sehingga video yang lolos pemeriksaan akan gagal saat INSERT (HTTP 500). Foto dan buku lama dipertahankan; PDF/EPUB tetap tidak boleh menjadi media publik.
 
-Deploy lewat alur update `wapala.sh` dengan migration aktif (jangan gunakan `WAPALA_SKIP_MIGRATE=1`). Tidak ada perubahan data atau kebutuhan unggah ulang foto lama. Setelah deploy, unggah ulang video yang sebelumnya gagal. Pemeriksaan `ffprobe` dan pemindaian keamanan tetap berlaku.
+Migration berjalan otomatis pada build Production Vercel. Tidak ada perubahan data atau kebutuhan unggah ulang foto lama. Setelah deploy, unggah ulang video yang sebelumnya gagal. Validasi format dan sanitasi tetap berlaku.
 
-Tes PostgreSQL ditambahkan pada `tests/media-video-constraints.test.ts`. Tes memakai database khusus berakhiran `_test` melalui `MEDIA_TEST_DATABASE_URL`, menyalin migration ke tabel sementara, mereproduksi penolakan MP4 pada skema lama, lalu memeriksa penerimaan MP4 dan penolakan media publik yang tidak diizinkan setelah migration baru. Seluruh transaksi di-rollback; tabel aplikasi tidak disentuh. Jalankan di VPS dengan env test yang telah disiapkan:
+Tes PostgreSQL ditambahkan pada `tests/media-video-constraints.test.ts`. Tes memakai database khusus berakhiran `_test` melalui `MEDIA_TEST_DATABASE_URL`, menyalin migration ke tabel sementara, mereproduksi penolakan MP4 pada skema lama, lalu memeriksa penerimaan MP4 dan penolakan media publik yang tidak diizinkan setelah migration baru. Seluruh transaksi di-rollback; tabel aplikasi tidak disentuh. Jalankan di checkout yang memiliki env test `MEDIA_TEST_DATABASE_URL`:
 
 ```sh
 node --conditions=react-server --import tsx --test tests/media-video-constraints.test.ts
 ```
 
-Tanpa `MEDIA_TEST_DATABASE_URL`, tes ini dilewati. Tes/build tidak dijalankan di komputer lokal sesuai instruksi pengguna.
+Tanpa `MEDIA_TEST_DATABASE_URL`, tes ini dilewati. Di CI, tes unit/tipe/lint/build berjalan otomatis.
 
 ## Autoplay album
 
@@ -60,16 +60,16 @@ Tanpa `MEDIA_TEST_DATABASE_URL`, tes ini dilewati. Tes/build tidak dijalankan di
 
 Referensi: [kebijakan autoplay browser](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay), [parameter YouTube](https://developers.google.com/youtube/player_parameters), [pemutar TikTok](https://developers.tiktok.com/docs/en/embed-player).
 
-Tes kebijakan pemutaran ditambahkan pada `tests/album-autoplay.test.ts`, belum dijalankan lokal. Di VPS jalankan `node --conditions=react-server --import tsx --test tests/album-autoplay.test.ts`, lalu periksa MP4, TikTok, YouTube, Instagram, scroll keluar layar, tab latar, reduced motion, serta preview editor di browser. Perubahan autoplay ini tidak memerlukan migration baru.
+Tes kebijakan pemutaran ada di `tests/album-autoplay.test.ts`. Jalankan `node --conditions=react-server --import tsx --test tests/album-autoplay.test.ts`, lalu periksa manual MP4, TikTok, YouTube, Instagram, scroll keluar layar, tab latar, reduced motion, serta preview editor di browser. Perubahan autoplay ini tidak memerlukan migration baru.
 
-## Kompatibilitas ffprobe Hostdata (FFmpeg 4.4)
+## Kompatibilitas ffprobe (FFmpeg 4.4)
 
-Reproduksi di Hostdata menunjukkan `No match for section 'stream_side_data'`. Binary Ubuntu 22.04/FFmpeg 4.4 tidak menerima alias section itu sehingga proses berhenti sebelum membaca video. Validator menggunakan nama section bersama `side_data=rotation`, yang juga tersedia pada versi baru. Pembacaan orientasi, codec, dimensi, durasi, batas input/output, timeout, dan pembatasan protokol tetap berlaku. Tidak perlu upgrade paket melalui repository tambahan.
+Reproduksi pada ffprobe FFmpeg 4.4 menunjukkan `No match for section 'stream_side_data'`. Binary tersebut tidak menerima alias section itu sehingga proses berhenti sebelum membaca video. Validator menggunakan nama section bersama `side_data=rotation`, yang juga tersedia pada versi baru. Pembacaan orientasi, codec, dimensi, durasi, batas input/output, timeout, dan pembatasan protokol tetap berlaku.
 
-Perbaikan kode ini memerlukan build/deploy baru; tidak ada migration. Tes fixture MP4 dan rotasi yang sudah ada mencakup jalur ini, tetapi belum dijalankan lokal sesuai instruksi pengguna. Jika checkout tempat menjalankan test belum memiliki `node_modules`, jangan menganggap kegagalan `Cannot find package 'tsx'` sebagai kegagalan video. Pengelola dapat memeriksa kompatibilitas CLI di VPS tanpa instalasi npm, dari root checkout yang memiliki fixture:
+Perbaikan kode ini memerlukan build/deploy baru; tidak ada migration. Tes fixture MP4 dan rotasi yang sudah ada mencakup jalur ini. Pemeriksaan kompatibilitas CLI dapat dilakukan dari root checkout yang memiliki fixture tanpa instalasi npm:
 
 ```sh
-sudo -u wapala /usr/bin/ffprobe \
+/usr/bin/ffprobe \
   -v error -threads 1 -max_alloc 67108864 \
   -protocol_whitelist pipe \
   -probesize 52428800 -analyzeduration 10000000 \
@@ -78,6 +78,6 @@ sudo -u wapala /usr/bin/ffprobe \
   < src/server/media/fixtures/album-video.mp4
 ```
 
-Harus keluar JSON berisi video `h264`, ukuran `160 × 120`, dan durasi positif. Untuk fixture `album-video-portrait.mp4`, periksa `side_data_list` memuat rotasi sehingga validator menghasilkan orientasi portrait. Pemeriksaan CLI tidak menggantikan uji upload melalui aplikasi setelah deploy, terutama karena service systemd memakai sandbox tersendiri.
+Harus keluar JSON berisi video `h264`, ukuran `160 × 120`, dan durasi positif. Untuk fixture `album-video-portrait.mp4`, periksa `side_data_list` memuat rotasi sehingga validator menghasilkan orientasi portrait. Pemeriksaan CLI tidak menggantikan uji upload melalui aplikasi setelah deploy, termasuk perilaku runtime Vercel yang mungkin tidak menyediakan `ffprobe`.
 
 Referensi: [section ffprobe](https://ffmpeg.org/ffprobe.html#Main-options), [definisi section pada FFmpeg 4.4](https://github.com/FFmpeg/FFmpeg/blob/n4.4/fftools/ffprobe.c).

@@ -48,7 +48,7 @@ export async function uploadMediaDetails(
 ): Promise<{ url: string; width: number | null; height: number | null }> {
   // Di Vercel: upload langsung ke Blob karantina (melewati batas body
   // function), lalu finalize di server. Bila Blob belum terhubung,
-  // jatuh kembali ke multipart lama (jalur VPS/lokal) apa adanya.
+  // jatuh kembali ke multipart lama (jalur lokal/self-host) apa adanya.
   let finalizeAttempted = false;
   try {
     const { upload } = await import("@vercel/blob/client");

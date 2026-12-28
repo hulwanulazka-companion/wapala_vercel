@@ -6,7 +6,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { mkdir, writeFile, readFile, unlink, stat } from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import type { Prisma } from "../../generated/prisma/client";
 import { getDb } from "../db";
 import { DomainError } from "../errors";
@@ -16,7 +16,6 @@ import { writeAudit } from "../audit";
 import type { RequestContext } from "../security/request-context";
 import { mediaRoot, mediaPath } from "./paths";
 import { sanitizeImage, sanitizeBook, sanitizeVideo, MAX_VIDEO_BYTES } from "./validation";
-import { scanMedia, scanMediaBytes } from "./scanner";
 import {
   blobConfigured,
   mediaBlobPathname,
@@ -77,7 +76,6 @@ const publicPurposes = new Set<MediaPurpose>([
 export const mediaWritePermission = (purpose: MediaPurpose) => writePermissions[purpose];
 type StorageOptions = {
   root?: string;
-  scan?: (path: string) => Promise<number>;
 };
 const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 // Semaphore per kelas pengunggah: publik dan admin tidak saling
@@ -190,12 +188,12 @@ export async function registerMedia(
       purpose === "book" || purpose === "content-video" ? MAX_VIDEO_BYTES : 5 * 1024 * 1024;
     if (!input.bytes.length || input.bytes.length > limit)
       throw new DomainError("MEDIA_TOO_LARGE", 413);
-    // Jalur Vercel Blob: byte mentah dipindai dulu (scan API / fail
-    // closed), baru disanitasi, lalu hasil akhir disimpan private di
-    // Blob. Aturan purpose/permission/visibility identik jalur lokal.
+    // Jalur Vercel Blob: byte mentah divalidasi dan disanitasi, lalu hasil
+    // akhir disimpan private di Blob. Pemindaian AV eksternal dinonaktifkan;
+    // validasi format tetap berjalan. Aturan purpose/permission/visibility
+    // identik jalur lokal.
     if (!options.root && blobConfigured()) {
       const id = randomUUID();
-      await scanMediaBytes(input.bytes);
       const result =
         purpose === "content-video"
           ? await sanitizeVideo(input.bytes, input.mime)
@@ -239,16 +237,12 @@ export async function registerMedia(
       return { id, url: "/api/media/" + id, width: result.width, height: result.height };
     }
     const root = options.root || mediaRoot(),
-      id = randomUUID(),
-      quarantine = join(root, "quarantine", id + ".bin");
-    await mkdir(dirname(quarantine), { recursive: true, mode: 0o700 });
+      id = randomUUID();
     let written = false;
     let finalPath: string | undefined;
     try {
-      // Pindai berkas MENTAH di karantina sebelum di-decode:
-      // payload jahat tidak pernah diproses sharp/pdfjs terlebih dahulu.
-      await writeFile(quarantine, input.bytes, { flag: "wx", mode: 0o600 });
-      await scanMedia(quarantine, options.scan);
+      // Pemindaian AV eksternal dinonaktifkan. Sanitasi tetap memvalidasi
+      // dan menormalkan berkas sebelum disimpan.
       const result =
         purpose === "content-video"
           ? await sanitizeVideo(input.bytes, input.mime)
@@ -296,8 +290,6 @@ export async function registerMedia(
     } catch (e) {
       if (written && finalPath) await unlink(finalPath).catch(() => {});
       throw e;
-    } finally {
-      await unlink(quarantine).catch(() => {});
     }
   });
 }

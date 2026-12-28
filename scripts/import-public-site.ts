@@ -1,6 +1,6 @@
 import { config } from "dotenv";
 config({
-  path: [".env.local", ".env", ".local/backend.env", ".local/scanner.env"],
+  path: [".env.local", ".env", ".local/backend.env"],
   quiet: true,
 });
 import { resolve } from "node:path";
@@ -12,10 +12,7 @@ async function main() {
   if (
     !bundle ||
     args.filter((a) => !a.startsWith("--")).length !== 1 ||
-    args.some(
-      (a) =>
-        a.startsWith("--") && !["--apply", "--allow-production"].includes(a),
-    )
+    args.some((a) => a.startsWith("--") && !["--apply", "--allow-production"].includes(a))
   )
     throw Error(
       "Usage: tsx --conditions=react-server scripts/import-public-site.ts BUNDLE_FOLDER [--apply] [--allow-production]",
@@ -26,10 +23,7 @@ async function main() {
     !args.includes("--allow-production")
   )
     throw Error("Production import requires --allow-production");
-  const report = await importPublicSite(
-    resolve(bundle),
-    args.includes("--apply"),
-  );
+  const report = await importPublicSite(resolve(bundle), args.includes("--apply"));
   console.log(JSON.stringify(report, null, 2));
 }
 main()

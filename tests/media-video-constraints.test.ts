@@ -28,6 +28,7 @@ test(
       await client.query(await migration("202610130006_epub_media"));
       const insert = (purpose: string, visibility: string, mime: string, extension: string) =>
         client.query(
+          // scannedAt = waktu media diterima; nama kolom historis.
           `INSERT INTO "Media" (id,purpose,visibility,mime,extension,checksum,"originalHash",size,"scannedAt") VALUES ($1,$2,$3,$4,$5,'test','test',1,CURRENT_TIMESTAMP)`,
           [randomUUID(), purpose, visibility, mime, extension],
         );

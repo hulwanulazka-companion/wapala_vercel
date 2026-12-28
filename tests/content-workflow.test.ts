@@ -19,7 +19,9 @@ test("members cannot overwrite an article during review", () => {
 });
 test("shared tags handle serialized public fields, deduplicate and do not match substrings", () => {
   assert.deepEqual(parseContentTags('["Gunung Hutan","SAR","SAR"]'), ["Gunung Hutan", "SAR"]);
-  assert.deepEqual(parseContentTags(["arbitrary"]), []);
+  assert.deepEqual(parseContentTags([" arbitrary ", "arbitrary", "", 1, "x".repeat(61)]), [
+    "arbitrary",
+  ]);
   assert.equal(hasContentTag({ tags: '["SAR"]' }, "SAR"), true);
   assert.equal(hasContentTag({ tags: '["SAR"]' }, "Rafting"), false);
 });

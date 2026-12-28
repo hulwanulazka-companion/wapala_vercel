@@ -6,9 +6,9 @@ Katalog menampilkan foto, kode, jenis, merek, kategori, dan batas peminjaman; pe
 
 Migration `202610180001_loan_equipment_identity` hanya menambahkan kolom JSONB `LoanItem.equipmentSnapshot` dengan default `{}`. Saat pengajuan baru, server menyimpan kode, nama, dan jenis dari master inventaris di dalam transaksi dan lock alat yang sudah digunakan. Data klien tidak dipercaya untuk identitas barang. Detail admin, pelacakan, arsip, dan invoice memakai identitas tersebut. Pengajuan lama memakai data inventaris yang masih ada; jenis historis yang belum pernah dicatat tidak direkonstruksi.
 
-## Pemeriksaan di VPS
+## Pemeriksaan
 
-Tidak ada build/test lokal dan tidak ada akses SSH pada perubahan ini. Sebelum rilis, jalankan generate Prisma, typecheck, test, dan build melalui alur deployment VPS. Migration bersifat additive karena staging/main berbagi database.
+Sebelum rilis, jalankan generate Prisma, typecheck, test, dan build di checkout lokal atau CI. Migration bersifat additive; Preview/staging saat ini masih berbagi database Neon dengan Production.
 
 - Isi tiga baris Carabiner dengan jenis/kode berbeda; unggah foto alat sebenarnya.
 - Cari Carabiner dan filter tiap jenis. Pilih jumlah Screw, lanjut lewat panel kanan, pastikan jenis/kode tampil di ringkasan.

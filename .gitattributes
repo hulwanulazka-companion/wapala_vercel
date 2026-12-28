@@ -1,4 +1,4 @@
-# Jaga line ending script shell/yaml agar aman dijalankan di VPS Linux.
+# Jaga line ending script shell/yaml agar aman dijalankan di Linux.
 *.sh text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf

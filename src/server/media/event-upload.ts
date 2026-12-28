@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID, createHash } from "node:crypto";
 import { mkdir, writeFile, unlink } from "node:fs/promises";
-import { join, dirname } from "node:path";
+import { dirname } from "node:path";
 import { z } from "zod";
 import { getDb } from "../db";
 import { DomainError } from "../errors";
@@ -12,7 +12,6 @@ import type { RequestContext } from "../security/request-context";
 import { publicEvent } from "../domains/events";
 import { mediaRoot, mediaPath } from "./paths";
 import { sanitizeImage, validateBook } from "./validation";
-import { scanMedia, scanMediaBytes } from "./scanner";
 import { blobConfigured, mediaBlobPathname, putMediaBlob, deleteMediaBlob } from "./blob-store";
 import { mediaSlot } from "./storage";
 export const eventUploadOwner = (
@@ -55,7 +54,7 @@ export async function cleanupEventUploads(root?: string) {
 export async function registerEventUpload(
   input: { token: string; questionId: string; bytes: Buffer; mime: string },
   _ctx: RequestContext,
-  options: { root?: string; scan?: (path: string) => Promise<number> } = {},
+  options: { root?: string } = {},
 ) {
   const t = verifyEventFormToken(input.token);
   z.uuid().parse(input.questionId);
@@ -70,18 +69,8 @@ export async function registerEventUpload(
     throw new DomainError("MEDIA_TOO_LARGE", 413, "Berkas maksimal 5 MB.");
   return mediaSlot("admin", async () => {
     const id = randomUUID();
-    // Pindai byte MENTAH sebelum decode, sama seperti jalur admin.
-    if (options.scan) {
-      const root0 = options.root ?? mediaRoot();
-      const quarantine = join(root0, "quarantine", id + ".bin");
-      await mkdir(dirname(quarantine), { recursive: true, mode: 0o700 });
-      try {
-        await writeFile(quarantine, input.bytes, { flag: "wx", mode: 0o600 });
-        await scanMedia(quarantine, options.scan);
-      } finally {
-        await unlink(quarantine).catch(() => {});
-      }
-    } else await scanMediaBytes(input.bytes);
+    // Pemindaian AV eksternal dinonaktifkan; validasi/sanitasi format tetap
+    // berjalan sebelum penyimpanan.
     const result =
       input.mime === "application/pdf"
         ? validateBook(input.bytes, input.mime)

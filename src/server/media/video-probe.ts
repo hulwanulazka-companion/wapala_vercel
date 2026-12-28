@@ -3,7 +3,7 @@ import "server-only";
 // tersedia (Vercel). Membaca struktur container saja — tidak men-decode
 // frame. Mengembalikan bentuk yang sama seperti keluaran ffprobe JSON
 // yang dipakai sanitizeVideo, atau null bila tidak dapat dipastikan
-// (pemanggil fail-closed 503, standar tidak diturunkan).
+// (pemanggil mengembalikan 503; standar validasi tidak diturunkan).
 export type VideoProbe = {
   streams: Array<{
     codec_type: string;

@@ -98,8 +98,9 @@ export async function sanitizeVideo(bytes: Buffer, mime: string) {
       15000,
     );
     child.once("error", () => {
-      // ffprobe tidak tersedia (Vercel): periksa struktur container
-      // murni JS. Bila tidak dapat dipastikan, fail-closed 503.
+      // ffprobe tidak tersedia (Vercel): periksa struktur container murni
+      // JS. Bila tidak dapat dipastikan, tolak dengan 503 (standar validasi
+      // tidak diturunkan).
       const probe = probeVideoJs(bytes, framing);
       if (probe) finish(undefined, JSON.stringify(probe));
       else

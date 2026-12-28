@@ -9,7 +9,6 @@ import { DomainError } from "../errors";
 import { hmacToken } from "../security/tokens";
 import { mediaRoot, mediaPath } from "./paths";
 import { sanitizeImage } from "./validation";
-import { scanMediaBytes } from "./scanner";
 import { blobConfigured, mediaBlobPathname, putMediaBlob, deleteMediaBlob } from "./blob-store";
 import { mediaSlot } from "./storage";
 export const publicUploadPurposeSchema = z.enum(["applicant-photo", "donation-proof"]);
@@ -47,8 +46,7 @@ export async function registerPublicUpload(input: {
     throw new DomainError("MEDIA_TOO_LARGE", 413, "Berkas maksimal 5 MB.");
   return mediaSlot("public", async () => {
     const id = randomUUID();
-    // Pindai byte MENTAH sebelum decode, sama seperti jalur admin.
-    await scanMediaBytes(input.bytes);
+    // Pemindaian AV eksternal dinonaktifkan; sanitasi gambar tetap berjalan.
     const result = await sanitizeImage(input.bytes, input.mime);
     const useBlob = blobConfigured();
     const root = useBlob ? null : mediaRoot();

@@ -3,7 +3,7 @@ import { getDb } from "./db";
 // Prune berkala data keamanan/sesi yang kedaluwarsa. Berdiri sendiri —
 // TIDAK bergantung pada EMAIL_MODE (cleanup lama tergantung worker email
 // dan tidak pernah jalan pada mode disabled).
-// Dipakai scripts/maintenance-prune.ts (systemd) dan route cron Vercel.
+// Dipakai scripts/maintenance-prune.ts dan route cron Vercel.
 export async function pruneExpired(now = new Date()) {
   const db = getDb(),
     dayAgo = new Date(now.getTime() - 86400000),

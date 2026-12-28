@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { pruneExpired } from "../src/server/maintenance";
 import { getDb } from "../src/server/db";
-// Prune berkala data keamanan/sesi yang kedaluwarsa (systemd timer VPS).
+// Prune berkala data keamanan/sesi yang kedaluwarsa (cron Vercel / lokal).
 // Logika bersama dengan route cron Vercel ada di src/server/maintenance.ts.
 pruneExpired()
   .then((result) => console.log(JSON.stringify({ event: "maintenance_prune", ...result })))

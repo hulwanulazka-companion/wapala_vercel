@@ -413,6 +413,7 @@ model Media {
   ownerId       String? @db.Uuid
   ownerDigest   String?
   boundTo       String?
+  /// Waktu media diterima/disimpan. Nama historis scannedAt; pemindaian AV dinonaktifkan.
   scannedAt     DateTime
   createdAt     DateTime @default(now())
   @@index([purpose, createdAt])

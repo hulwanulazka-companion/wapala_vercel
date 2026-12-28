@@ -37,6 +37,7 @@ export function authorizePublishedBook(record: BookRecord | null, media: BookMed
     fields.data.file !== "/api/media/" + media.id ||
     media.purpose !== "book" ||
     media.visibility !== "private" ||
+    // scannedAt = waktu media diterima (nama kolom historis; scan AV off).
     !media.scannedAt ||
     !(
       (media.mime === "application/pdf" && media.extension === "pdf") ||

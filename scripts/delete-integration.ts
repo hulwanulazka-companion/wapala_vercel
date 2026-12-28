@@ -1,4 +1,4 @@
-/** Run on the VPS against a dedicated *_test database, never the shared live DB. */
+/** Run against a dedicated *_test database, never the shared live DB. */
 import { readFile } from "node:fs/promises";
 import { randomBytes, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";

@@ -1,10 +1,14 @@
-name: CI host
+name: CI
 
 on:
+  push:
+    branches: [main, staging]
+  pull_request:
+    branches: [main, staging]
   workflow_dispatch:
 
 concurrency:
-  group: ci-host
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -30,6 +34,9 @@ jobs:
           NEXT_TELEMETRY_DISABLED: "1"
           npm_config_update_notifier: "false"
         run: npm ci --no-audit --no-fund
+
+      - name: Audit dependencies
+        run: npm audit
 
       - name: Prisma generate
         run: npm run db:generate

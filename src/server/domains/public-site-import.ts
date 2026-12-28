@@ -6,7 +6,6 @@ import { getDb } from "../db";
 import { writeAudit } from "../audit";
 import { mediaRoot, mediaPath } from "../media/paths";
 import { sanitizeImage } from "../media/validation";
-import { scanMediaDirectory } from "../media/scanner";
 import { contentFields } from "./records";
 import sharp from "sharp";
 import {
@@ -143,7 +142,6 @@ export async function importPublicSite(bundleRoot: string, apply = false) {
   if (prepared.size) {
     const assetFolder = await realpath(join(root, "assets"));
     if (relative(root, assetFolder) !== "assets") throw Error("Invalid asset directory");
-    await scanMediaDirectory(assetFolder);
   }
   const ctx = {
     ipDigest: "server-operator",
