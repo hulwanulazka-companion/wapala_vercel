@@ -109,6 +109,7 @@ export function BackendSettings({
       email: initialConfig.email || "",
       address: initialConfig.address || "",
       whatsapp: initialConfig.whatsapp || "",
+      whatsappGroupUrl: initialConfig.whatsappGroupUrl || "",
       map: initialConfig.map || "",
       instagram: initialConfig.instagram || "",
       tiktok: initialConfig.tiktok || "",
@@ -191,6 +192,7 @@ export function BackendSettings({
               divisionImageUrl4: fields.divisionImageUrl4,
               jumbotronUrl: fields.jumbotronUrl,
               logoMeaningImageUrl: fields.logoMeaningImageUrl,
+              whatsappGroupUrl: fields.whatsappGroupUrl,
               ...(fields.whatsapp ? { whatsapp: fields.whatsapp } : {}),
             },
             "PATCH",
@@ -286,6 +288,14 @@ export function BackendSettings({
           value={fields.address}
           maxLength={500}
           onChange={(e) => setFields({ ...fields, address: e.target.value })}
+        />
+        <Field
+          label="Link grup WhatsApp"
+          type="url"
+          maxLength={2000}
+          value={fields.whatsappGroupUrl}
+          hint="Link undangan grup (chat.whatsapp.com) untuk email konfirmasi pendaftaran; kosongkan untuk tidak menyertakan."
+          onChange={(e) => setFields({ ...fields, whatsappGroupUrl: e.target.value })}
         />
         <Field
           label="WhatsApp organisasi"

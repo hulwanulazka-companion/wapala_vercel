@@ -17,6 +17,7 @@ import { donationSchema, submitDonation } from "./campaigns";
 import { publicUploadOwner } from "../media/public-upload";
 import { writeAudit } from "../audit";
 import { enqueueEmail, scheduleOutboxDelivery } from "../email/outbox";
+import { adminNotificationEmail, registrantEmail } from "./registration-email";
 
 export const formOwnerCookieName = () =>
   (getConfig().production ? "__Host-" : "") + "wapala.form-owner";
@@ -141,6 +142,7 @@ export async function submitPublicForm(input: unknown, owner: string, ctx: Reque
       const receiptId = randomUUID();
       let response: Prisma.InputJsonObject;
       let email = "";
+      let registration: { name: string; phone: string } | null = null;
       if (v.kind === "loan") {
         const value = loanRequestSchema.parse(payload);
         response = await requestLoan(value, ctx, tx);
@@ -150,6 +152,7 @@ export async function submitPublicForm(input: unknown, owner: string, ctx: Reque
         await bindUpload(tx, value.photo, "applicant-photo", String(value.year), owner, receiptId);
         response = await submitApplicant(value, ctx, tx);
         email = value.fields.email;
+        registration = { name: value.fields.nama, phone: value.fields.telepon };
       } else {
         const value = donationSchema.parse(payload);
         if (!value.proof) throw new DomainError("PROOF_REQUIRED", 400, "Unggah bukti transfer.");
@@ -167,7 +170,34 @@ export async function submitPublicForm(input: unknown, owner: string, ctx: Reque
           response,
         },
       });
-      if (email)
+      if (email && registration) {
+        // Open Recruitment: confirmation to the registrant (with the
+        // WhatsApp group link when configured) plus a notification to the
+        // organization email. Both ride the same outbox + immediate flush;
+        // delivery failure never fails the registration.
+        const settings = await tx.siteSettings.findUnique({
+          where: { id: 1 },
+          select: { config: true },
+        });
+        const config =
+          settings?.config && typeof settings.config === "object" && !Array.isArray(settings.config)
+            ? (settings.config as Record<string, unknown>)
+            : {};
+        const input = {
+          code: String(response.code),
+          name: registration.name,
+          email,
+          phone: registration.phone,
+          whatsappGroupUrl:
+            typeof config.whatsappGroupUrl === "string" ? config.whatsappGroupUrl : undefined,
+          orgEmail: typeof config.email === "string" ? config.email : undefined,
+          appOrigin: getConfig().appOrigin,
+          submittedAt: new Date(),
+        };
+        const expires = new Date(Date.now() + 7 * 86400000);
+        await enqueueEmail(tx, registrantEmail(input), expires);
+        await enqueueEmail(tx, adminNotificationEmail(input), expires);
+      } else if (email)
         await enqueueEmail(
           tx,
           {

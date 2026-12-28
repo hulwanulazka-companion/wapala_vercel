@@ -58,6 +58,9 @@ export const settingsSchema = z
       .string()
       .regex(/^\+?[0-9]{8,16}$/)
       .optional(),
+    // Invite link (chat.whatsapp.com) included in the Open Recruitment
+    // confirmation email when filled; empty = omitted from the email.
+    whatsappGroupUrl: publicLink,
   })
   .strict();
 export async function getSettings(principal: Principal) {
