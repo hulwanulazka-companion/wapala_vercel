@@ -9,7 +9,7 @@ Pemetaan otomatis mengikuti nama header tanpa membedakan kapital, spasi, tanda h
 
 ## Deploy dan pemeriksaan
 
-Migration `202610180002_member_wapala_cohort` menambah kolom `Member.angkatanWapala` dengan default teks kosong. Di Vercel, migration berjalan otomatis pada build Production; Preview/staging tidak menjalankan migration. Tidak ada penghapusan atau perubahan data lama.
+Migration `202610180002_member_wapala_cohort` menambah kolom `Member.angkatanWapala` dengan default teks kosong. Di Vercel, migration berjalan otomatis pada build Production; Preview tidak menjalankan migration. Tidak ada penghapusan atau perubahan data lama.
 
 Kolom terpisah menjaga JSON `Member.fields` serta payload koreksi tetap kompatibel dengan validator strict rilis sebelumnya pada database bersama. Koreksi anggota tidak menghapus angkatan organisasi. Penyimpanan dari klien lama yang belum mengirim field baru mempertahankan nilainya.
 

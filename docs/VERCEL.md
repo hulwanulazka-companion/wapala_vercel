@@ -5,17 +5,16 @@ Aplikasi berjalan sebagai Next.js di Vercel Functions, database di Neon
 Postgres, media privat di Vercel Blob, dan pekerjaan berkala lewat Vercel Cron.
 
 - `main` → Vercel Production (auto-deploy)
-- `staging` → Vercel Preview (auto-deploy)
+- `staging` → dinonaktifkan (branch dihapus, tidak ada auto-deploy)
 
 ## Checklist deploy
 
 1. **Project Vercel** sudah terhubung ke repo ini. Build command diambil dari
    `vercel.json`: `prisma generate`, lalu `prisma migrate deploy` **hanya pada
-   build Production**, lalu `next build`. Preview/staging tidak menjalankan
-   migrasi.
+   build Production**, lalu `next build`. Preview tidak menjalankan migrasi.
 2. **Connect Neon** (Storage/Integrations → Neon → Connect to Project).
-   Pasang `DATABASE_URL` ke Production. Jangan arahkan Preview/staging ke
-   database Production; lihat bagian **Staging dan database**. Aplikasi
+   Pasang `DATABASE_URL` ke Production. Preview tidak diarahkan ke database
+   Production; lihat bagian **Staging dan Preview**. Aplikasi
    membaca `DATABASE_URL`, atau fallback `POSTGRES_PRISMA_URL` /
    `POSTGRES_URL` dari integrasi Neon.
 3. **Env wajib diisi manual** (Production):
@@ -48,21 +47,15 @@ Postgres, media privat di Vercel Blob, dan pekerjaan berkala lewat Vercel Cron.
    Respons berisi `token` sekali tampil; masukkan di halaman setup untuk
    membuat superuser. Setelah setup selesai endpoint menolak dengan `409`.
 
-## Staging dan database
+## Staging dan Preview
 
-Jangan arahkan Preview/staging ke database Neon Production. Preview hanya
-aman dipakai untuk uji UI setelah memiliki database terpisah. Jangan
-menjalankan migration destruktif dari staging.
+Branch `staging` sudah dinonaktifkan dan dihapus, jadi tidak ada auto-deploy
+Preview tetap. Preview per pull request tidak memakai `DATABASE_URL`,
+`SECURITY_KEY`, maupun `CRON_SECRET` Production.
 
-Pilihan (menunggu keputusan pemilik):
-
-1. **Pisahkan database Preview (disarankan)** — buat branch Neon khusus
-   staging, lalu pasang `DATABASE_URL` environment Preview yang menunjuk ke
-   branch tersebut (dan `DATABASE_URL_UNPOOLED` bila perlu untuk migrasi).
-   Build Preview sendiri tidak menjalankan `prisma migrate deploy`; migration
-   staging dijalankan manual terhadap branch Neon tersebut.
-2. **Nonaktifkan staging** — matikan auto-deploy branch `staging` di project
-   Vercel (atau hapus branch setelah dipastikan tidak dipakai).
+Jika suatu saat staging diaktifkan lagi, buat branch Neon terpisah dan jangan
+arahkan Preview/staging ke database Production. Build Preview tidak menjalankan
+`prisma migrate deploy`; migration ke database staging dilakukan manual.
 
 ## Cron
 
@@ -133,8 +126,8 @@ memakai `nodemailer`:
   Hobby cron hanya harian, jadi email reset/verifikasi bisa tertunda hingga
   24 jam. Untuk pengiriman lebih cepat, pakai plan Pro atau scheduler
   eksternal yang memanggil route worker dengan `CRON_SECRET`.
-- Uji dulu di Preview dengan database terpisah dan alamat penerima internal
-  sebelum mengaktifkan di Production.
+- Uji dulu pengiriman dengan alamat penerima internal sebelum mengaktifkan di
+  Production.
 - Bila provider tidak mendukung SMTP atau belum siap, biarkan
   `EMAIL_MODE=disabled`; email tidak diantrikan dan worker dilewati.
 
@@ -168,9 +161,7 @@ tidak diperlukan.
 
 ## Yang masih perlu layanan/keputusan pemilik
 
-- **Database Preview**: pilih pisahkan dengan branch Neon atau nonaktifkan
-  staging.
-- **Email**: provider SMTP + env Production/Preview bila ingin diaktifkan.
+- **Email**: provider SMTP + env Production bila ingin diaktifkan.
 - **Retensi Blob**: kuota dan masa retensi di atas dapat disesuaikan; export
   >24 jam akan gagal diunduh setelah cleanup.
 - **Import besar** (members/inventory): masih multipart server; file >4,5 MB
