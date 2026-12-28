@@ -6,7 +6,7 @@ import { Logo } from "../shell";
 import { authContext, authPost, type AuthContext } from "./client-api";
 export function PortalLogin() {
   const [context, setContext] = useState<AuthContext | null>(null),
-    [email, setEmail] = useState("superuser@wapala.org"),
+    [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
     [confirmation, setConfirmation] = useState(""),
     [token, setToken] = useState(""),
@@ -86,6 +86,7 @@ export function PortalLogin() {
             <Field
               label="Email login"
               type="email"
+              placeholder="Email"
               autoComplete="username"
               required
               value={email}

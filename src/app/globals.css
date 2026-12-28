@@ -1477,7 +1477,7 @@ select {
   color: var(--field);
 }
 .success-panel h1 {
-  font-size: 70px;
+  font-size: clamp(40px, 9vw, 70px);
   margin-top: 25px;
 }
 .success-panel > p {
@@ -1486,13 +1486,19 @@ select {
   max-width: 540px;
 }
 .access-code {
-  padding: 25px 30px;
+  padding: 20px clamp(14px, 4vw, 30px);
   background: var(--surface);
   margin-block: 30px;
-  font-family: var(--display);
-  font-size: 50px;
-  letter-spacing: 0.04em;
-  display: inline-block;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: clamp(15px, 5vw, 32px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  user-select: all;
   border-radius: 5px;
 }
 .success-panel .button-row {
@@ -2776,13 +2782,14 @@ td select {
   }
   .footer-top {
     grid-template-columns: 1fr 1fr;
-    gap: 35px;
+    gap: 32px 24px;
   }
-  .footer-top > div:last-child {
+  .footer-top > div:first-child {
     grid-column: span 2;
   }
   .footer-top h2 {
-    font-size: 42px;
+    font-size: clamp(34px, 10vw, 42px);
+    line-height: 1.05;
   }
   .footer-description {
     display: none;
@@ -3017,14 +3024,8 @@ td select {
   .success-panel {
     padding: 25px 0 65px;
   }
-  .success-panel h1 {
-    font-size: 58px;
-  }
   .success-panel .button-row {
     display: grid;
-  }
-  .access-code {
-    font-size: 46px;
   }
   .lookup-form {
     flex-direction: column;
