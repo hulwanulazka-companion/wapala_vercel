@@ -77,9 +77,9 @@
     "@types/yauzl": "3.4.0",
     "eslint": "^9.0.0",
     "eslint-config-next": "^16.5.3",
-    "prettier": "^3.9.10",
+    "prettier": "^3.10.3",
     "prisma": "7.10.0",
-    "tsx": "^4.20.0",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.0"
   }
 }
