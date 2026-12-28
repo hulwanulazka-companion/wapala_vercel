@@ -3,7 +3,8 @@ import { activeCampaigns } from "@/lib/campaigns";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Menu, X, Moon, Sun, Instagram, Youtube, Mail, ChevronDown } from "lucide-react";
+import { Menu, X, Moon, Sun, Mail, ChevronDown } from "lucide-react";
+import { InstagramIcon, YoutubeIcon } from "./brand-icons";
 import { divisions } from "@/lib/content";
 import { useTheme } from "./providers";
 import { useDemo } from "@/lib/store";
@@ -243,10 +244,10 @@ export function Footer() {
           <p>{s.address}</p>
           <div className="social-links">
             <a href={s.instagram} target="_blank" rel="noreferrer" aria-label="Instagram WAPALA">
-              <Instagram size={20} />
+              <InstagramIcon size={20} />
             </a>
             <a href={s.youtube} target="_blank" rel="noreferrer" aria-label="YouTube WAPALA">
-              <Youtube size={23} />
+              <YoutubeIcon size={23} />
             </a>
             <a href={s.tiktok} target="_blank" rel="noreferrer">
               TikTok
