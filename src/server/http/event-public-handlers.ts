@@ -31,8 +31,8 @@ export function handleEventUpload(request: Request, context: Context) {
       t = verifyEventFormToken(token),
       { id } = await context.params;
     if (id !== t.eventId) throw new DomainError("INVALID_INPUT", 400);
-    await takeThrottle("event-upload:" + ctx.ipDigest, 40, 3600000);
-    await takeThrottle("event-upload-owner:" + t.ownerDigest, 20, 3600000);
+    await takeThrottle("event-upload:" + ctx.ipDigest, 20, 3600000);
+    await takeThrottle("event-upload-owner:" + t.ownerDigest, 10, 3600000);
     const form = await readMultipart(request, 5 * 1024 * 1024 + 65536),
       file = form.get("file"),
       questionId = form.get("questionId");

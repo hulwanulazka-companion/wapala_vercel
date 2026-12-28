@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { createBootstrapToken } from "@/server/auth/bootstrap";
-import { cronGuard } from "@/server/http/cron";
+import { setupGuard } from "@/server/http/cron";
 import { DomainError } from "@/server/errors";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 // Pengganti CLI auth:bootstrap-token di Vercel (tidak ada shell).
-// Terproteksi CRON_SECRET yang sama; token hanya bisa dibuat selama
+// Terproteksi SETUP_SECRET (fallback CRON_SECRET); token hanya bisa dibuat selama
 // setup belum selesai (createBootstrapToken menolak SETUP_CLOSED),
 // sekali tampil, berlaku 30 menit — sama persis seperti CLI.
 export async function POST(request: Request) {
-  const denied = cronGuard(request);
+  const denied = setupGuard(request);
   if (denied) return denied;
   try {
     const result = await createBootstrapToken({

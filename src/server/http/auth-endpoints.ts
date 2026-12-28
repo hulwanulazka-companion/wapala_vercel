@@ -23,8 +23,9 @@ const password = z.string().max(1024),
   email = z.string().trim().min(1).max(254),
   empty = z.object({}).strict();
 export function authGet(request: Request, action: string) {
-  return route(request, async () => {
+  return route(request, async (ctx) => {
     if (action === "context") {
+      await takeThrottle("auth-context:" + ctx.ipDigest, 60, 60000);
       const existing = readCookie(request, cookieName("preauth"));
       let csrfToken: string;
       try {

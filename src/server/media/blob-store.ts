@@ -3,7 +3,7 @@ import { put, get, del, head } from "@vercel/blob";
 import { DomainError } from "../errors";
 // Penyimpanan media di Vercel Blob (private). Aktif hanya bila
 // BLOB_READ_WRITE_TOKEN terpasang (connect Blob store di dashboard);
-// tanpa itu jalur filesystem lokal MEDIA_ROOT tetap dipakai apa adanya.
+// tanpa itu operasi media menolak dengan 503.
 export const blobConfigured = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 export const mediaBlobPathname = (id: string, extension: string) =>
   `media/${id.slice(0, 2)}/${id}.${extension}`;

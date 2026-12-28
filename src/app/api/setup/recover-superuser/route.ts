@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { recoverSuperuser } from "@/server/auth/recovery";
-import { cronGuard } from "@/server/http/cron";
+import { setupGuard } from "@/server/http/cron";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 // Pengganti CLI auth:recover-superuser di Vercel (tidak ada shell).
-// Terproteksi CRON_SECRET yang sama; logika pemulihan identik CLI
+// Terproteksi SETUP_SECRET (fallback CRON_SECRET); logika pemulihan identik CLI
 // (semua sesi dicabut). Password dikirim sekali lewat HTTPS, tidak
 // pernah dicatat/dikembalikan.
 export async function POST(request: Request) {
-  const denied = cronGuard(request);
+  const denied = setupGuard(request);
   if (denied) return denied;
   const input = z
     .object({ password: z.string().min(1).max(500) })

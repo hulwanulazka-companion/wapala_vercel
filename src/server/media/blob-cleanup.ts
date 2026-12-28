@@ -11,7 +11,9 @@ export const TEMP_BLOB_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 const QUARANTINE_PATTERN = new RegExp(`^quarantine/${UUID_PATTERN}\\.bin$`);
-const EXPORT_PATTERN = new RegExp(`^exports/${UUID_PATTERN}\\.(xlsx|pdf)$`);
+const EXPORT_PATTERN = new RegExp(
+  `^exports/(?:(?:members|inventory|archives)/)?${UUID_PATTERN}\\.(xlsx|pdf)$`,
+);
 const MEDIA_PATTERN = new RegExp(`^media/([0-9a-f]{2})/(${UUID_PATTERN})\\.(webp|pdf|epub|mp4)$`);
 
 export type BlobCleanupBlob = Pick<ListBlobResultBlob, "pathname" | "uploadedAt">;

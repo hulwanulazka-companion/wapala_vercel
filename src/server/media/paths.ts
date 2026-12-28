@@ -1,5 +1,6 @@
 import "server-only";
-import { isAbsolute, join, resolve, relative } from "node:path";
+import { isAbsolute, resolve, relative } from "node:path";
+import { DomainError } from "../errors";
 export function mediaPath(
   root: string,
   id: string,
@@ -18,9 +19,11 @@ export function mediaPath(
   return target;
 }
 export function mediaRoot() {
-  if (process.env.MEDIA_ROOT && isAbsolute(process.env.MEDIA_ROOT))
-    return resolve(process.env.MEDIA_ROOT);
-  if (process.env.NODE_ENV === "production")
-    throw new Error("MEDIA_ROOT must be an absolute private storage path");
-  return join(process.cwd(), ".local", "media");
+  if (!process.env.MEDIA_ROOT || !isAbsolute(process.env.MEDIA_ROOT))
+    throw new DomainError(
+      "MEDIA_STORAGE_UNAVAILABLE",
+      503,
+      "Penyimpanan media belum disiapkan. Hubungkan Vercel Blob store (docs/VERCEL.md).",
+    );
+  return resolve(process.env.MEDIA_ROOT);
 }

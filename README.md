@@ -37,7 +37,7 @@ media.
 | --- | --- |
 | Aplikasi | Next.js 16 (standalone output), React 19, TypeScript, Node.js ≥ 22 |
 | Data | Neon PostgreSQL + Prisma 7 (driver adapter `pg`) |
-| Media | Vercel Blob private (fallback disk lokal untuk pengembangan/self-host) |
+| Media | Vercel Blob private (wajib untuk upload di Vercel) |
 | Keamanan | Argon2, cookie sesi HttpOnly, CSRF same-origin, throttling persisten, audit log, HSTS, `poweredByHeader: false` |
 | Otomasi | Vercel Cron + GitHub Actions CI (push/PR ke `main` dan `staging`) |
 
@@ -57,29 +57,31 @@ flowchart LR
 ```
 
 - `main` → Production (auto-deploy), termasuk `prisma migrate deploy`.
-- `staging` → Preview (auto-deploy), tanpa migrasi. Saat ini Preview masih
-  memakai `DATABASE_URL` Neon yang sama dengan Production sampai database
-  Preview terpisah dipasang. Lihat [docs/VERCEL.md](docs/VERCEL.md).
+- `staging` → Preview (auto-deploy), tanpa migrasi. Jangan arahkan Preview ke
+  database Production; pasang database Neon terpisah untuk staging sebelum
+  dipakai menguji data. Lihat [docs/VERCEL.md](docs/VERCEL.md).
 
-## Memulai (lokal)
+Repo ini hanya jalur deploy Vercel. Tidak ada dukungan VPS, Docker, atau
+self-host; database dan media memakai layanan terkelola Neon dan Vercel Blob.
 
-Prasyarat: Node.js 22 atau lebih baru (disarankan 24), PostgreSQL yang bisa
-diakses, dan npm.
+## Pengembangan dan pengujian
+
+Semua deploy berjalan di Vercel. Untuk pengembangan lokal atau CI, siapkan
+Node.js 22+ dan database uji terpisah:
 
 ```bash
 git clone https://github.com/hulwanulazka-companion/wapala_vercel.git
 cd wapala_vercel
 npm ci
-cp .env.production.example .env.local   # isi DATABASE_URL, SECURITY_KEY, APP_URL
+cp .env.production.example .env.local   # isi DATABASE_URL uji dan SECURITY_KEY
 npm run db:generate
 npm run db:migrate
-npm run build
-npm start
+npm test
 ```
 
-Aplikasi lokal mendengarkan di `127.0.0.1:3000` bila `HOSTNAME`/`PORT` tidak
-diubah. Tanpa `BLOB_READ_WRITE_TOKEN`, media disimpan di `MEDIA_ROOT`
-(default `.local/media` saat pengembangan).
+Media di Vercel memakai `BLOB_READ_WRITE_TOKEN`. Untuk test/CI tanpa Blob,
+set `MEDIA_ROOT` ke direktori absolut sementara; jalur ini bukan penyimpanan
+produksi.
 
 ## Deploy ke Vercel
 
@@ -90,15 +92,18 @@ Ringkasan langkah (detail lengkap di [docs/VERCEL.md](docs/VERCEL.md)):
 3. Connect Vercel Blob store (akses private) agar `BLOB_READ_WRITE_TOKEN`
    terpasang.
 4. Isi `SECURITY_KEY` dan `CRON_SECRET` di Environment Variables Production.
+   `SETUP_SECRET` opsional untuk memisahkan endpoint setup dari cron.
 5. Bootstrap superuser pertama lewat `POST /api/setup/bootstrap-token` dengan
-   header `Authorization: Bearer $CRON_SECRET`.
+   header `Authorization: Bearer $SETUP_SECRET` (atau `$CRON_SECRET` bila
+   `SETUP_SECRET` belum diisi).
 6. Matikan Deployment Protection saat siap go-live publik, atau pasang custom
    domain.
 
 | Env | Wajib | Catatan |
 | --- | --- | --- |
 | `SECURITY_KEY` | Ya | Base64 tepat 32 byte, Sensitive |
-| `CRON_SECRET` | Ya | String acak panjang; mengamankan route cron dan setup |
+| `CRON_SECRET` | Ya | String acak panjang; mengamankan route cron |
+| `SETUP_SECRET` | Tidak | String acak panjang; memisahkan endpoint setup dari cron; fallback ke `CRON_SECRET` |
 | `DATABASE_URL` | Ya | Dari integrasi Neon (fallback `POSTGRES_PRISMA_URL`/`POSTGRES_URL`) |
 | `BLOB_READ_WRITE_TOKEN` | Ya untuk upload | Terpasang otomatis saat Blob store di-connect |
 | `EMAIL_MODE` + `SMTP_*` | Tidak | Default `disabled`; isi `smtp` dan kredensial provider untuk mengirim email |
@@ -118,21 +123,23 @@ Jadwal di `vercel.json` (semua UTC, kompatibel plan Hobby harian):
 | `/api/cron/loan-overdue` | 17:05 | Tandai peminjaman terlambat |
 | `/api/cron/event-media-cleanup` | 20:30 | Hapus upload event tak terikat, karantina/export >24 jam, dan blob media yatim |
 
-Semua route menolak request tanpa `Authorization: Bearer $CRON_SECRET` yang
-benar.
+Semua route cron menolak request tanpa `Authorization: Bearer $CRON_SECRET` yang
+benar; secret kosong dan secret salah sama-sama mendapat 401 generik. Endpoint
+`/api/setup/*` memakai `SETUP_SECRET` (fallback `CRON_SECRET`).
 
 ## Media dan retensi Blob
 
 - Upload admin memakai token langsung ke Blob private `quarantine/…`, lalu
   `/api/admin/media/finalize` memvalidasi, menyanitasi, menyimpan ke
   `media/<2>/<id>.<ext>`, dan menulis metadata ke database.
-- Upload publik/event memakai pipeline validasi yang sama.
-- Export admin >4 MB disimpan di `exports/<uuid>.<ext>`; unduhan memakai
-  `/api/admin/export/download`.
+- Upload publik dan event hanya menerima gambar yang di-decode ulang oleh `sharp`; PDF ditolak di jalur publik.
+- Export admin >4 MB disimpan di `exports/<kind>/<uuid>.<ext>` (`members`,
+  `inventory`, `archives`); unduhan memakai `/api/admin/export/download`.
 - `/api/cron/event-media-cleanup` menghapus `quarantine/` dan `exports/` yang
   lebih dari 24 jam serta blob `media/` tanpa baris `Media`. Tautan export
-  karena itu berlaku sekitar 24 jam. Bila Blob belum dikonfigurasi, langkah
-  ini dilewati dan dilaporkan pada respons cron.
+  karena itu berlaku sekitar 24 jam. Di Vercel, `MEDIA_ROOT` tidak dipakai;
+  bila Blob belum dikonfigurasi, langkah Blob dilewati dan dilaporkan
+  `skipped` pada respons cron.
 - Kolom `Media.scannedAt` adalah waktu media diterima (nama historis);
   pemindaian antivirus eksternal dinonaktifkan.
 
@@ -192,7 +199,7 @@ vercel.json                # Build command + jadwal cron
 | Video ditolak | Pesan validasi menyebut codec, ukuran, durasi, atau dimensi |
 | Email tidak terkirim | `EMAIL_MODE`, kredensial `SMTP_*`, outbox, dan jadwal cron worker (Hobby = harian) |
 | Unduhan export gagal setelah sehari | Blob `exports/` sudah dibersihkan setelah 24 jam; ekspor ulang |
-| Login `423` | Lockout sementara per kombinasi email + IP |
+| Login `401` | Pesan seragam untuk email salah, password salah, atau lockout sementara |
 
 ---
 

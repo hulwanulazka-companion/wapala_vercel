@@ -10,7 +10,7 @@ export function createMailTransport(): MailTransport {
     throw new DomainError(
       "EMAIL_DISABLED",
       409,
-      "Email dinonaktifkan. Pemulihan akun melalui pengelola server (SSH).",
+      "Email dinonaktifkan. Pemulihan akun melalui pengelola.",
     );
   if (config.emailMode === "sink") return { send: async () => {} };
   const options = z

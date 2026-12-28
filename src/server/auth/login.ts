@@ -23,9 +23,9 @@ export async function login(input: { email: string; password: string }, ctx: Req
   // dikunci secara permanen oleh pihak ketiga.
   if (await isLoginLocked(email, ctx.ipDigest, LOCK_AFTER_FAILURES, LOCK_WINDOW_MS))
     throw new DomainError(
-      "LOGIN_LOCKED",
-      423,
-      "Terlalu banyak percobaan gagal untuk akun ini dari jaringan Anda. Coba lagi nanti atau hubungi pengelola.",
+      "LOGIN_FAILED",
+      401,
+      "Email atau password tidak sesuai, atau akses belum tersedia.",
     );
   const snapshot = await getDb().user.findUnique({ where: { email } });
   const valid = await verifyPassword(snapshot?.passwordHash || (await dummyHash()), input.password);

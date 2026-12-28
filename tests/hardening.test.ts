@@ -43,8 +43,5 @@ test("requestContext: x-real-ip menang atas X-Forwarded-For palsu", () => {
   const honest = new Request("https://example.test/", {
     headers: { "x-real-ip": "203.0.113.7" },
   });
-  assert.equal(
-    requestContext(spoofed, config).ipDigest,
-    requestContext(honest, config).ipDigest,
-  );
+  assert.equal(requestContext(spoofed, config).ipDigest, requestContext(honest, config).ipDigest);
 });

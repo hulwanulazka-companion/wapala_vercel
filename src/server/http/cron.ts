@@ -4,10 +4,10 @@ import { timingSafeEqual } from "node:crypto";
 // configured the job must not run at all, never open. The public response is
 // the same generic 401 as a wrong secret so callers cannot probe whether the
 // secret is configured; the detail goes to the server log only.
-export function cronGuard(request: Request): Response | null {
-  const secret = process.env.CRON_SECRET;
+function bearerGuard(request: Request, secretName: string): Response | null {
+  const secret = process.env[secretName];
   if (!secret) {
-    console.error(JSON.stringify({ event: "cron_secret_missing" }));
+    console.error(JSON.stringify({ event: "secret_missing", secret: secretName }));
     return Response.json({ ok: false, error: "Tidak berwenang." }, { status: 401 });
   }
   const header = request.headers.get("authorization") || "";
@@ -16,6 +16,14 @@ export function cronGuard(request: Request): Response | null {
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected))
     return Response.json({ ok: false, error: "Tidak berwenang." }, { status: 401 });
   return null;
+}
+export function cronGuard(request: Request): Response | null {
+  return bearerGuard(request, "CRON_SECRET");
+}
+// Endpoint /api/setup/* memakai SETUP_SECRET bila diisi; fallback ke
+// CRON_SECRET agar deployment yang sudah ada tetap berjalan.
+export function setupGuard(request: Request): Response | null {
+  return bearerGuard(request, process.env.SETUP_SECRET ? "SETUP_SECRET" : "CRON_SECRET");
 }
 export async function runCronJob(
   request: Request,

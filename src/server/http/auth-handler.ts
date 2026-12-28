@@ -50,9 +50,7 @@ export async function route(request: Request, fn: (ctx: RequestContext) => Promi
     if (e instanceof DomainError) {
       // Configuration state is operator detail: log it, answer generically.
       if (e.code === "CONFIG_INVALID" || e.code === "SMTP_CONFIG_INVALID") {
-        console.error(
-          JSON.stringify({ event: "config_invalid", requestId, code: e.code }),
-        );
+        console.error(JSON.stringify({ event: "config_invalid", requestId, code: e.code }));
         return jsonResponse(
           { error: "Layanan belum dapat memproses permintaan.", code: "INTERNAL", requestId },
           503,

@@ -10,7 +10,6 @@
     "test:delete:integration": "node --conditions=react-server --import tsx scripts/delete-integration.ts",
     "test:content:integration": "node --conditions=react-server --import tsx scripts/content-integration.ts",
     "build": "next build",
-    "start": "next start --hostname 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -23,8 +22,6 @@
     "maintenance:prune": "tsx --conditions=react-server scripts/maintenance-prune.ts",
     "loans:overdue": "tsx --conditions=react-server scripts/loan-overdue.ts",
     "media:cleanup-events": "tsx --conditions=react-server scripts/event-media-cleanup.ts",
-    "backup": "node scripts/release-backup.mjs backup",
-    "backup:restore-stage": "node scripts/release-backup.mjs restore-stage",
     "import:public-site": "tsx --conditions=react-server scripts/import-public-site.ts"
   },
   "dependencies": {

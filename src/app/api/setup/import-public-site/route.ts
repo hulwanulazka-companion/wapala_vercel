@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { cronGuard } from "@/server/http/cron";
+import { setupGuard } from "@/server/http/cron";
 import { DomainError } from "@/server/errors";
 import { importPublicSiteRemote } from "@/server/domains/public-site-import-remote";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 // Pengganti CLI import:public-site di Vercel (tidak ada shell).
-// Terproteksi CRON_SECRET yang sama seperti bootstrap/recover.
+// Terproteksi SETUP_SECRET (fallback CRON_SECRET) seperti bootstrap/recover.
 // Body: { apply?: boolean, cursor?: string, limit?: number }
 // Default dry-run (tanpa menulis). Panggil berulang dengan nextCursor
 // sampai null. Apply memerlukan penyimpanan media (Vercel Blob) yang siap.
@@ -16,7 +16,7 @@ const bodySchema = z.object({
   limit: z.number().int().min(1).max(10).optional(),
 });
 export async function POST(request: Request) {
-  const denied = cronGuard(request);
+  const denied = setupGuard(request);
   if (denied) return denied;
   const parsed = bodySchema.safeParse(await request.json().catch(() => ({})));
   if (!parsed.success)

@@ -14,16 +14,16 @@ Postgres, media privat di Vercel Blob, dan pekerjaan berkala lewat Vercel Cron.
    build Production**, lalu `next build`. Preview/staging tidak menjalankan
    migrasi.
 2. **Connect Neon** (Storage/Integrations → Neon → Connect to Project).
-   Integrasi memasang `DATABASE_URL` ke Preview dan Production. Sampai
-   database Preview terpisah dipasang, deployment staging menyentuh database
-   production. Lihat bagian **Staging dan database** untuk pilihan perbaikan.
-   Aplikasi membaca `DATABASE_URL`, atau fallback `POSTGRES_PRISMA_URL` /
+   Pasang `DATABASE_URL` ke Production. Jangan arahkan Preview/staging ke
+   database Production; lihat bagian **Staging dan database**. Aplikasi
+   membaca `DATABASE_URL`, atau fallback `POSTGRES_PRISMA_URL` /
    `POSTGRES_URL` dari integrasi Neon.
 3. **Env wajib diisi manual** (Production):
    | Env | Keterangan |
    | --- | --- |
    | `SECURITY_KEY` | Base64 tepat 32 byte, Sensitive. Menggantinya setelah ada user membatalkan sesi/token lama. |
-   | `CRON_SECRET` | String acak panjang yang dibuat pemilik project. Tanpa ini route cron/setup menolak jalan (503). |
+   | `CRON_SECRET` | String acak panjang yang dibuat pemilik project. Semua route cron menolak request tanpa header yang cocok; secret kosong dan secret salah sama-sama mendapat 401 generik. |
+   | `SETUP_SECRET` | Opsional, string acak panjang untuk endpoint `/api/setup/*`. Bila kosong, endpoint setup memakai `CRON_SECRET`. |
    | `BLOB_READ_WRITE_TOKEN` | Terpasang otomatis saat Blob store di-connect (Storage → Blob → Create/Connect, akses **private**). Tanpa ini upload di Vercel menolak 503; situs lain tetap jalan. |
 4. **Env dengan default di Vercel** (boleh dioverride):
    | Env | Default |
@@ -36,12 +36,13 @@ Postgres, media privat di Vercel Blob, dan pekerjaan berkala lewat Vercel Cron.
    Matikan di Settings → Deployment Protection saat go-live publik, atau
    pasang custom domain.
 6. **Bootstrap superuser pertama**: tidak ada shell di Vercel. Buat token
-   instalasi lewat endpoint terproteksi `CRON_SECRET` (pengganti CLI
-   `auth:bootstrap-token`, berlaku 30 menit, hanya selama setup belum selesai):
+   instalasi lewat endpoint terproteksi `SETUP_SECRET` (fallback
+   `CRON_SECRET`) sebagai pengganti CLI `auth:bootstrap-token`; token berlaku
+   30 menit dan hanya selama setup belum selesai:
 
    ```bash
    curl -X POST https://<domain>/api/setup/bootstrap-token \
-     -H "Authorization: Bearer $CRON_SECRET"
+     -H "Authorization: Bearer $SETUP_SECRET"
    ```
 
    Respons berisi `token` sekali tampil; masukkan di halaman setup untuk
@@ -49,11 +50,11 @@ Postgres, media privat di Vercel Blob, dan pekerjaan berkala lewat Vercel Cron.
 
 ## Staging dan database
 
-Kondisi saat ini: `staging` (Preview) memakai `DATABASE_URL` Neon yang sama
-dengan Production karena integrasi Neon memasangnya ke kedua environment.
-Jangan menjalankan migration destruktif dari staging.
+Jangan arahkan Preview/staging ke database Neon Production. Preview hanya
+aman dipakai untuk uji UI setelah memiliki database terpisah. Jangan
+menjalankan migration destruktif dari staging.
 
-Pilihan perbaikan (belum diaktifkan, menunggu keputusan pemilik):
+Pilihan (menunggu keputusan pemilik):
 
 1. **Pisahkan database Preview (disarankan)** — buat branch Neon khusus
    staging, lalu pasang `DATABASE_URL` environment Preview yang menunjuk ke
@@ -74,8 +75,10 @@ Jadwal ada di `vercel.json`, semuanya UTC dan kompatibel plan Hobby (harian):
 | `/api/cron/loan-overdue` | 17:05 | 00:05 | Tandai peminjaman lewat tanggal sebagai terlambat |
 | `/api/cron/event-media-cleanup` | 20:30 | 03:30 | Bersihkan upload event tak terikat dan blob sementara/yatim |
 
-Semua route menolak request tanpa `Authorization: Bearer $CRON_SECRET` yang
-benar, dan menolak jalan sama sekali bila `CRON_SECRET` kosong.
+Semua route cron menolak request tanpa `Authorization: Bearer $CRON_SECRET`
+yang benar. Secret kosong dan secret salah sama-sama mendapat 401 generik
+agar konfigurasi tidak bisa ditebak dari luar. Endpoint `/api/setup/*` memakai
+`SETUP_SECRET` (fallback `CRON_SECRET`).
 
 ## Media di Vercel (Blob)
 
@@ -85,24 +88,29 @@ benar, dan menolak jalan sama sekali bila `CRON_SECRET` kosong.
   `/api/admin/media/finalize` mengambil karantina, memvalidasi dan
   menyanitasi berkas, menyimpan hasil akhir private di
   `media/<2>/<id>.<ext>`, menulis baris DB + audit, lalu menghapus karantina.
-  Upload publik/event memakai pipeline validasi yang sama lewat byte multipart.
+  Upload publik/event memakai pipeline validasi yang sama lewat byte
+  multipart; khusus upload publik event, hanya gambar yang di-decode ulang
+  oleh `sharp` yang diterima (PDF ditolak).
 - **Pemindaian antivirus eksternal dinonaktifkan** di repo ini. Validasi
   tipe/struktur dan sanitasi tetap berjalan di `src/server/media/validation.ts`
   sebelum berkas disimpan. Kolom `Media.scannedAt` tetap ada sebagai waktu
   media diterima (nama historis).
 - Serving tetap `/api/media/[id]` dengan otorisasi + Range yang sama; byte
-  dibaca dari Blob, fallback file lokal untuk media lama.
-- Tanpa `BLOB_READ_WRITE_TOKEN`, jalur `MEDIA_ROOT` lokal tetap bekerja untuk
-  pengembangan. Di Vercel tanpa Blob, upload menolak 503 dengan pesan jelas.
+  dibaca dari Blob private.
+- `MEDIA_ROOT` hanya untuk test/CI, bukan penyimpanan produksi. Di Vercel
+  tanpa `BLOB_READ_WRITE_TOKEN`, upload dan akses media menolak 503 dengan
+  pesan jelas.
 - Video: pakai `ffprobe` bila tersedia; bila tidak, parser container JS
   (ISO BMFF + EBML) memeriksa codec, dimensi, dan durasi. Struktur yang tidak
   dapat dipastikan ditolak 503.
-- Export admin >4 MB disimpan private di `exports/<uuid>.<ext>`, diunduh
-  lewat `/api/admin/export/download` dengan izin yang sama.
+- Export admin >4 MB disimpan private di `exports/<kind>/<uuid>.<ext>`
+  (`members`, `inventory`, `archives`) dan diunduh lewat
+  `/api/admin/export/download` dengan izin yang sama.
 - **Retensi dan cleanup Blob** (`src/server/media/blob-cleanup.ts`, dipanggil
   `/api/cron/event-media-cleanup`):
-  - `quarantine/<uuid>.bin` dan `exports/<uuid>.xlsx|pdf` yang lebih dari
-    24 jam dihapus. Tautan unduhan export berlaku ±24 jam.
+  - `quarantine/<uuid>.bin` dan `exports/<kind>/<uuid>.xlsx|pdf` yang lebih
+    dari 24 jam dihapus (pola lama `exports/<uuid>.<ext>` juga dikenali).
+    Tautan unduhan export berlaku ±24 jam.
   - `media/<2>/<uuid>.<ext>` yang lebih dari 24 jam dan tidak punya baris
     `Media` di database dihapus (sisa transaksi gagal).
   - Pencarian dibatasi 10 halaman × 1000 blob per prefix per eksekusi;
@@ -110,8 +118,8 @@ benar, dan menolak jalan sama sekali bila `CRON_SECRET` kosong.
   - Bila `BLOB_READ_WRITE_TOKEN` belum diatur, langkah Blob dilewati dengan
     alasan `skipped`; upload event kedaluwarsa di database tetap dibersihkan.
 - Recover superuser: `POST /api/setup/recover-superuser` dengan
-  `Authorization: Bearer $CRON_SECRET` dan body `{"password":"…"}`; semua
-  sesi dicabut.
+  `Authorization: Bearer $SETUP_SECRET` (fallback `CRON_SECRET`) dan body
+  `{"password":"…"}`; semua sesi dicabut.
 
 ## Email
 
@@ -133,7 +141,8 @@ memakai `nodemailer`:
 ## Import paket aset publik (server-side)
 
 Paket `import-packages/wapala-public-site/` diimpor lewat endpoint terproteksi
-`CRON_SECRET` (pengganti CLI `import:public-site` di Vercel). Manifest + aset
+`SETUP_SECRET` (fallback `CRON_SECRET`) sebagai pengganti CLI
+`import:public-site` di Vercel. Manifest + aset
 diambil dari raw GitHub repo ini (branch `main`), SHA-256 diverifikasi per
 aset, gambar divalidasi dan dioptimalkan WebP, disimpan ke Blob private,
 serving tetap `/api/media/[id]`. Idempotent: yang sudah terimport dilewati,
@@ -143,19 +152,19 @@ generations dulu lalu albums):
 ```bash
 # 1. Dry-run (tanpa menulis apa pun), ulangi dengan nextCursor:
 curl -X POST https://wapala-vercel.vercel.app/api/setup/import-public-site \
-  -H "Authorization: Bearer $CRON_SECRET" -H "content-type: application/json" \
+  -H "Authorization: Bearer $SETUP_SECRET" -H "content-type: application/json" \
   -d '{"cursor":"0"}'
 # 2. Apply per batch sampai "nextCursor": null:
 curl -X POST https://wapala-vercel.vercel.app/api/setup/import-public-site \
-  -H "Authorization: Bearer $CRON_SECRET" -H "content-type: application/json" \
+  -H "Authorization: Bearer $SETUP_SECRET" -H "content-type: application/json" \
   -d '{"apply":true,"cursor":"0"}'
 ```
 
 Respons: `{ ok, apply, manifestSha256, cursor, nextCursor,
 batch:{items,total}, generations:{add,skip}, albums:{add,skip},
-media:{add,reuse} }`. Tanpa secret: 401; `CRON_SECRET` belum diatur: 503.
-Prasyarat apply: Blob store ter-connect, lalu redeploy. Pemindaian antivirus
-eksternal tidak diperlukan.
+media:{add,reuse} }`. Secret salah atau belum diatur: 401 generik. Prasyarat
+apply: Blob store ter-connect, lalu redeploy. Pemindaian antivirus eksternal
+tidak diperlukan.
 
 ## Yang masih perlu layanan/keputusan pemilik
 

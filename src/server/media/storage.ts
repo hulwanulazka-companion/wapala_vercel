@@ -191,7 +191,7 @@ export async function registerMedia(
     // Jalur Vercel Blob: byte mentah divalidasi dan disanitasi, lalu hasil
     // akhir disimpan private di Blob. Pemindaian AV eksternal dinonaktifkan;
     // validasi format tetap berjalan. Aturan purpose/permission/visibility
-    // identik jalur lokal.
+    // identik jalur MEDIA_ROOT (test/CI).
     if (!options.root && blobConfigured()) {
       const id = randomUUID();
       const result =

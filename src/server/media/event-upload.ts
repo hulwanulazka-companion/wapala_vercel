@@ -11,7 +11,7 @@ import { verifyEventFormToken } from "../security/event-form-token";
 import type { RequestContext } from "../security/request-context";
 import { publicEvent } from "../domains/events";
 import { mediaRoot, mediaPath } from "./paths";
-import { sanitizeImage, validateBook } from "./validation";
+import { sanitizeImage } from "./validation";
 import { blobConfigured, mediaBlobPathname, putMediaBlob, deleteMediaBlob } from "./blob-store";
 import { mediaSlot } from "./storage";
 export const eventUploadOwner = (
@@ -25,7 +25,8 @@ export const eventUploadOwner = (
     getConfig().securityKey,
   );
 export async function cleanupEventUploads(root?: string) {
-  root ??= blobConfigured() ? "/blob" : mediaRoot();
+  const useBlob = !root && blobConfigured();
+  const localRoot = useBlob ? null : (root ?? (process.env.MEDIA_ROOT ? mediaRoot() : null));
   return mediaSlot("admin", () =>
     getDb().$transaction(
       async (tx) => {
@@ -34,9 +35,9 @@ export async function cleanupEventUploads(root?: string) {
           Array<{ id: string; extension: "webp" | "pdf" }>
         >`SELECT id,extension FROM "Media" WHERE purpose='event-upload' AND "boundTo" IS NULL AND "createdAt" < ${cutoff} ORDER BY "createdAt" LIMIT 100 FOR UPDATE SKIP LOCKED`;
         for (const row of rows) {
-          if (blobConfigured()) await deleteMediaBlob(mediaBlobPathname(row.id, row.extension));
-          else {
-            const path = mediaPath(root, row.id, row.extension);
+          if (useBlob) await deleteMediaBlob(mediaBlobPathname(row.id, row.extension));
+          else if (localRoot) {
+            const path = mediaPath(localRoot, row.id, row.extension);
             try {
               await unlink(path);
             } catch (e) {
@@ -67,14 +68,14 @@ export async function registerEventUpload(
     throw new DomainError("FORM_CHANGED", 409, "Formulir tidak lagi menerima berkas ini.");
   if (!input.bytes.length || input.bytes.length > 5 * 1024 * 1024)
     throw new DomainError("MEDIA_TOO_LARGE", 413, "Berkas maksimal 5 MB.");
-  return mediaSlot("admin", async () => {
+  return mediaSlot("public", async () => {
     const id = randomUUID();
-    // Pemindaian AV eksternal dinonaktifkan; validasi/sanitasi format tetap
-    // berjalan sebelum penyimpanan.
-    const result =
-      input.mime === "application/pdf"
-        ? validateBook(input.bytes, input.mime)
-        : await sanitizeImage(input.bytes, input.mime);
+    // Upload publik event hanya menerima gambar yang di-decode ulang oleh
+    // sharp. PDF tidak disanitasi (scanner AV nonaktif), jadi ditolak di
+    // jalur tanpa persetujuan admin.
+    if (input.mime === "application/pdf")
+      throw new DomainError("INVALID_MEDIA", 400, "Gunakan foto JPG, PNG, atau WebP asli.");
+    const result = await sanitizeImage(input.bytes, input.mime);
     const useBlob = !options.root && blobConfigured();
     const root = useBlob ? null : (options.root ?? mediaRoot());
     const final = root ? mediaPath(root, id, result.extension) : null;

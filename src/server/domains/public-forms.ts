@@ -209,11 +209,15 @@ export const publicLookupSchema = z
 export async function lookupPublicForm(input: unknown, owner: string, ctx: RequestContext) {
   const v = publicLookupSchema.parse(input);
   await takeThrottle(`public-lookup-code:${v.kind}:${v.code}`, 10, 3600000);
-  const row =
-    v.kind === "loan"
-      ? await getDb().$transaction(
-          (tx) =>
-            tx.loan.findUnique({
+  const phoneDigest = hmacToken(
+    (v.kind === "loan" ? "loan-phone:" : "applicant-phone:") + v.phone.replace(/[^0-9]/g, ""),
+    getConfig().securityKey,
+  );
+  const row = await getDb().$transaction(
+    async (tx) => {
+      const found =
+        v.kind === "loan"
+          ? await tx.loan.findUnique({
               where: { code: v.code.toUpperCase() },
               include: {
                 items: {
@@ -221,16 +225,20 @@ export async function lookupPublicForm(input: unknown, owner: string, ctx: Reque
                 },
                 history: { orderBy: { createdAt: "asc" } },
               },
-            }),
-          { isolationLevel: "RepeatableRead" },
-        )
-      : await getDb().applicant.findUnique({ where: { code: v.code.toUpperCase() } });
-  const phoneDigest = hmacToken(
-    (v.kind === "loan" ? "loan-phone:" : "applicant-phone:") + v.phone.replace(/[^0-9]/g, ""),
-    getConfig().securityKey,
+            })
+          : await tx.applicant.findUnique({ where: { code: v.code.toUpperCase() } });
+      if (!found || found.archivedAt || !constantEqual(found.phoneDigest, phoneDigest))
+        throw new DomainError("NOT_FOUND", 404, "Kode atau nomor telepon tidak sesuai.");
+      await writeAudit(tx, {
+        actorType: "ANONYMOUS",
+        action: "PUBLIC_RECORD_LOOKED_UP",
+        entityId: found.id,
+        context: ctx,
+      });
+      return found;
+    },
+    { isolationLevel: "RepeatableRead" },
   );
-  if (!row || row.archivedAt || !constantEqual(row.phoneDigest, phoneDigest))
-    throw new DomainError("NOT_FOUND", 404, "Kode atau nomor telepon tidak sesuai.");
   const record =
     "items" in row
       ? {
@@ -263,12 +271,6 @@ export async function lookupPublicForm(input: unknown, owner: string, ctx: Reque
           fields: applicantFields.parse(row.fields),
           revisions: row.revisions,
         };
-  await writeAudit(getDb(), {
-    actorType: "ANONYMOUS",
-    action: "PUBLIC_RECORD_LOOKED_UP",
-    entityId: row.id,
-    context: ctx,
-  });
   return { record, capability: issuePublicCapability(v.kind, row.id, owner) };
 }
 export const publicRevisionSchema = z

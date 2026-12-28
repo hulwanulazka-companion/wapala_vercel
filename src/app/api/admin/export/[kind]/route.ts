@@ -23,7 +23,7 @@ export function GET(request: Request, { params }: { params: Promise<{ kind: stri
     // Respons function Vercel maks 4,5 MB: export besar disimpan private
     // di Blob, diunduh lewat route download terautentikasi yang sama.
     if (bytes.length > 4 * 1024 * 1024 && blobConfigured()) {
-      const pathname = `exports/${randomUUID()}.${format}`;
+      const pathname = `exports/${kind}/${randomUUID()}.${format}`;
       await putMediaBlob(
         pathname,
         Buffer.from(bytes),

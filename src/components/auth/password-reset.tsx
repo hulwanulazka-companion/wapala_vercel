@@ -49,8 +49,7 @@ export function PasswordReset() {
       <h1>Reset password.</h1>
       {context?.emailRecoveryEnabled === false ? (
         <Notice>
-          Email dinonaktifkan. Hubungi pengelola untuk pemulihan akun melalui SSH atau reset oleh
-          Super User.
+          Email dinonaktifkan. Hubungi pengelola untuk pemulihan akun atau reset oleh Super User.
         </Notice>
       ) : done ? (
         <>

@@ -17,6 +17,10 @@ test("cleanup hanya mengambil karantina dan export kedaluwarsa dengan pola aman"
     { pathname: "quarantine/bukan-uuid.bin", uploadedAt: old },
     { pathname: `exports/${uuid}.xlsx`, uploadedAt: old },
     { pathname: `exports/${uuid}.pdf`, uploadedAt: old },
+    { pathname: `exports/members/${uuid}.xlsx`, uploadedAt: old },
+    { pathname: `exports/inventory/${uuid}.pdf`, uploadedAt: old },
+    { pathname: `exports/archive/${uuid}.xlsx`, uploadedAt: old },
+    { pathname: `exports/other/${uuid}.xlsx`, uploadedAt: old },
     { pathname: `exports/${uuid}.txt`, uploadedAt: old },
     { pathname: "exports/../media/rahasia", uploadedAt: old },
     { pathname: `media/12/${uuid}.webp`, uploadedAt: old },
@@ -25,6 +29,8 @@ test("cleanup hanya mengambil karantina dan export kedaluwarsa dengan pola aman"
     `quarantine/${uuid}.bin`,
     `exports/${uuid}.xlsx`,
     `exports/${uuid}.pdf`,
+    `exports/members/${uuid}.xlsx`,
+    `exports/inventory/${uuid}.pdf`,
   ]);
 });
 

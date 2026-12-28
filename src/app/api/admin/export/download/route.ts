@@ -13,7 +13,15 @@ export function GET(request: Request) {
     const format = z.enum(["xlsx", "pdf"]).parse(q.get("format") || "xlsx");
     const pathname = z
       .string()
-      .regex(/^exports\/[a-f0-9-]{36}\.(xlsx|pdf)$/)
+      .regex(
+        new RegExp(
+          "^exports/" +
+            kind +
+            "/[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\\." +
+            format +
+            "$",
+        ),
+      )
       .parse(q.get("pathname"));
     await authenticated(
       request,

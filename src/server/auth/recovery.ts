@@ -13,7 +13,7 @@ export async function requestRecovery(email: string, ctx: RequestContext) {
     throw new DomainError(
       "EMAIL_DISABLED",
       409,
-      "Email dinonaktifkan. Hubungi pengelola untuk pemulihan akun melalui SSH.",
+      "Email dinonaktifkan. Hubungi pengelola untuk pemulihan akun.",
     );
   await takeThrottle("recovery-ip:" + ctx.ipDigest, 10, 900000);
   await takeThrottle("recovery-email:" + email.trim().toLowerCase(), 3, 900000);
@@ -61,7 +61,7 @@ export async function completeRecovery(
     throw new DomainError(
       "EMAIL_DISABLED",
       409,
-      "Email dinonaktifkan. Hubungi pengelola untuk pemulihan akun melalui SSH.",
+      "Email dinonaktifkan. Hubungi pengelola untuk pemulihan akun.",
     );
   if (!/^[A-Za-z0-9_-]{43}$/.test(input.token)) throw new DomainError("RESET_INVALID", 400);
   const record = await getDb().passwordResetToken.findUnique({
@@ -142,7 +142,7 @@ export async function recoverSuperuser(password: string, ctx: RequestContext) {
     });
     await writeAudit(tx, {
       actorType: "SERVER_OPERATOR",
-      action: "SUPERUSER_SSH_RECOVERED",
+      action: "SUPERUSER_RECOVERED",
       entityId: user.id,
       context: ctx,
     });

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cronGuard } from "../src/server/http/cron";
+import { cronGuard, setupGuard } from "../src/server/http/cron";
 import {
   parsePublicSiteManifest,
   publicSiteBatchSlice as batchSlice,
@@ -64,12 +64,18 @@ test("endpoint auth: tanpa secret 401, secret belum diatur juga 401 generik", ()
       headers: h ? { authorization: h } : {},
     });
   delete process.env.CRON_SECRET;
+  delete process.env.SETUP_SECRET;
   assert.equal(cronGuard(req())?.status, 401);
+  assert.equal(setupGuard(req())?.status, 401);
   process.env.CRON_SECRET = "test-secret";
   assert.equal(cronGuard(req())?.status, 401);
-  assert.equal(cronGuard(req("Bearer salah"))?.status, 401);
-  assert.equal(cronGuard(req("Bearer test-secret")), null);
+  assert.equal(setupGuard(req("Bearer test-secret")), null);
+  assert.equal(setupGuard(req("Bearer salah"))?.status, 401);
+  process.env.SETUP_SECRET = "setup-secret";
+  assert.equal(setupGuard(req("Bearer test-secret"))?.status, 401);
+  assert.equal(setupGuard(req("Bearer setup-secret")), null);
   delete process.env.CRON_SECRET;
+  delete process.env.SETUP_SECRET;
 });
 
 test("dry-run parsing manifest + urutan batch generations lalu albums", () => {

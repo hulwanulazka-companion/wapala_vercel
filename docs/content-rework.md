@@ -14,7 +14,7 @@
 
 Target perubahan repo `hulwanulazka-companion/wapala_vercel`. Branch `main` men-deploy Production; branch `staging` men-deploy Preview tanpa migrasi. Jangan merge ke `main` sebelum ACC.
 
-**Preview/staging saat ini memakai database Neon yang sama dengan Production.** Cadangkan database (Neon branch/point-in-time restore) sebelum migration berisiko, atau pisahkan database Preview terlebih dahulu. Migrasi `202610170001_editorial_workflow` hanya menambahkan kolom dan indeks; tidak menghapus/mengganti kolom lama. Rollback kode tidak mengembalikan database.
+Jangan arahkan Preview/staging ke database Neon Production. Pisahkan database Preview (branch Neon) sebelum menguji data, dan cadangkan database (Neon branch/point-in-time restore) sebelum migration berisiko. Migrasi `202610170001_editorial_workflow` hanya menambahkan kolom dan indeks; tidak menghapus/mengganti kolom lama. Rollback kode tidak mengembalikan database.
 
 Kolom `fields` tetap menyimpan struktur yang dapat dibaca/diedit main lama. Metadata baru disimpan di `contentMeta`, revisi belum disetujui di `draftFields`. Salinan publik tetap pada `fields` selama revisi. Bila main lama mengubah isi/gambar setelah rollback, metadata rich text/media yang sudah tidak sesuai diabaikan oleh versi baru agar perubahan lama tidak tertimpa tampilan usang.
 

@@ -160,8 +160,8 @@ export function PortalLogin() {
           </div>
           {context?.emailRecoveryEnabled === false && (
             <Notice>
-              Email dinonaktifkan. Jika lupa password, hubungi pengelola. Super User dipulihkan
-              melalui SSH; akun lainnya direset oleh Super User.
+              Email dinonaktifkan. Jika lupa password, hubungi pengelola. Super User dipulihkan oleh
+              operator melalui endpoint pemulihan server; akun lainnya direset oleh Super User.
             </Notice>
           )}
         </div>
