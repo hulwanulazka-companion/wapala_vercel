@@ -47,8 +47,19 @@ export async function route(request: Request, fn: (ctx: RequestContext) => Promi
         },
         e.status,
       );
-    if (e instanceof DomainError)
+    if (e instanceof DomainError) {
+      // Configuration state is operator detail: log it, answer generically.
+      if (e.code === "CONFIG_INVALID" || e.code === "SMTP_CONFIG_INVALID") {
+        console.error(
+          JSON.stringify({ event: "config_invalid", requestId, code: e.code }),
+        );
+        return jsonResponse(
+          { error: "Layanan belum dapat memproses permintaan.", code: "INTERNAL", requestId },
+          503,
+        );
+      }
       return jsonResponse({ error: e.message, code: e.code, requestId }, e.status);
+    }
     if (e instanceof ZodError)
       return jsonResponse(
         {

@@ -57,14 +57,14 @@ function manifestFixture() {
   };
 }
 
-test("endpoint auth: tanpa secret 401, secret belum diatur 503", () => {
+test("endpoint auth: tanpa secret 401, secret belum diatur juga 401 generik", () => {
   const req = (h?: string) =>
     new Request("https://example.test/api/setup/import-public-site", {
       method: "POST",
       headers: h ? { authorization: h } : {},
     });
   delete process.env.CRON_SECRET;
-  assert.equal(cronGuard(req())?.status, 503);
+  assert.equal(cronGuard(req())?.status, 401);
   process.env.CRON_SECRET = "test-secret";
   assert.equal(cronGuard(req())?.status, 401);
   assert.equal(cronGuard(req("Bearer salah"))?.status, 401);

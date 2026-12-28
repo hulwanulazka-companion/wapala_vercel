@@ -61,7 +61,7 @@ test("cron guard fails closed without CRON_SECRET and rejects wrong bearer", asy
   const saved = process.env.CRON_SECRET;
   try {
     delete process.env.CRON_SECRET;
-    assert.equal(cronGuard(new Request("https://x.test/"))?.status, 503);
+    assert.equal(cronGuard(new Request("https://x.test/"))?.status, 401);
     process.env.CRON_SECRET = "s3cret";
     assert.equal(cronGuard(new Request("https://x.test/"))?.status, 401);
     assert.equal(

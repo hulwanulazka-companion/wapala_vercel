@@ -12,8 +12,12 @@ export function requestContext(
   request: Request,
   config: ServerConfig = getConfig(),
 ): RequestContext {
+  // Prefer x-real-ip (set by the platform edge, not the client) over the
+  // first X-Forwarded-For entry, which a client can spoof when the proxy
+  // appends instead of overwriting — spoofing would rotate throttle buckets.
   const candidate = config.trustProxy
-    ? request.headers.get("x-forwarded-for")?.split(",")[0].trim()
+    ? request.headers.get("x-real-ip")?.trim() ||
+      request.headers.get("x-forwarded-for")?.split(",")[0].trim()
     : undefined;
   const ip = candidate && isIP(candidate) ? candidate : "unknown";
   if (ip === "unknown" && !warnedUnknownIp) {

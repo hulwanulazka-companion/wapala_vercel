@@ -1,11 +1,15 @@
 import "server-only";
 import { timingSafeEqual } from "node:crypto";
 // Vercel Cron sends `Authorization: Bearer $CRON_SECRET`. Without a secret
-// configured the job must not run at all (503), never open.
+// configured the job must not run at all, never open. The public response is
+// the same generic 401 as a wrong secret so callers cannot probe whether the
+// secret is configured; the detail goes to the server log only.
 export function cronGuard(request: Request): Response | null {
   const secret = process.env.CRON_SECRET;
-  if (!secret)
-    return Response.json({ ok: false, error: "CRON_SECRET belum diatur." }, { status: 503 });
+  if (!secret) {
+    console.error(JSON.stringify({ event: "cron_secret_missing" }));
+    return Response.json({ ok: false, error: "Tidak berwenang." }, { status: 401 });
+  }
   const header = request.headers.get("authorization") || "";
   const expected = Buffer.from(`Bearer ${secret}`),
     actual = Buffer.from(header);

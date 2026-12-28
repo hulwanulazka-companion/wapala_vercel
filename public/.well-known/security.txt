@@ -1,0 +1,4 @@
+Contact: https://wapala-vercel.vercel.app/kontak
+Expires: 2027-12-28T00:00:00.000Z
+Preferred-Languages: id, en
+Canonical: https://wapala-vercel.vercel.app/.well-known/security.txt
