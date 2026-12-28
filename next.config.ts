@@ -3,6 +3,9 @@ const config: NextConfig = {
   distDir: process.env.WAPALA_TEST_HTTP === "1" ? ".next-http-test" : ".next",
   output: "standalone",
   poweredByHeader: false,
+  // Paket aset import (152 MB) diambil endpoint import dari raw GitHub;
+  // jangan pernah ikut ter-trace ke bundle function.
+  outputFileTracingExcludes: { "*": ["./import-packages/**"] },
   devIndicators: false,
   turbopack: {
     // Keep nested release-extraction checks and deployment builds scoped to

@@ -6,7 +6,7 @@ import { hashPassword } from "../security/password";
 import { newToken, digestToken } from "../security/tokens";
 import { takeThrottle, loginLockPrefixFor } from "../security/throttle";
 import type { RequestContext } from "../security/request-context";
-import { enqueueEmail } from "../email/outbox";
+import { enqueueEmail, scheduleOutboxDelivery } from "../email/outbox";
 import { writeAudit } from "../audit";
 export async function requestRecovery(email: string, ctx: RequestContext) {
   if (getConfig().emailMode === "disabled")
@@ -52,6 +52,7 @@ export async function requestRecovery(email: string, ctx: RequestContext) {
       context: ctx,
     });
   });
+  scheduleOutboxDelivery();
 }
 export async function completeRecovery(
   input: { token: string; newPassword: string },

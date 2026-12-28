@@ -16,7 +16,7 @@ import { loanRequestSchema, requestLoan } from "./loans";
 import { donationSchema, submitDonation } from "./campaigns";
 import { publicUploadOwner } from "../media/public-upload";
 import { writeAudit } from "../audit";
-import { enqueueEmail } from "../email/outbox";
+import { enqueueEmail, scheduleOutboxDelivery } from "../email/outbox";
 
 export const formOwnerCookieName = () =>
   (getConfig().production ? "__Host-" : "") + "wapala.form-owner";
@@ -118,7 +118,7 @@ export async function submitPublicForm(input: unknown, owner: string, ctx: Reque
     "public-payload:" + canonical(v.payload),
     getConfig().securityKey,
   );
-  return getDb().$transaction(
+  const result = await getDb().$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${"public-receipt:" + v.kind + ":" + v.idempotencyKey}))::text`;
       const old = await tx.publicFormReceipt.findUnique({
@@ -181,6 +181,8 @@ export async function submitPublicForm(input: unknown, owner: string, ctx: Reque
     },
     { timeout: 20000 },
   );
+  scheduleOutboxDelivery();
+  return result;
 }
 const capabilitySchema = z
   .object({
