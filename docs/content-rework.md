@@ -62,9 +62,9 @@ Referensi: [kebijakan autoplay browser](https://developer.mozilla.org/en-US/docs
 
 Tes kebijakan pemutaran ada di `tests/album-autoplay.test.ts`. Jalankan `node --conditions=react-server --import tsx --test tests/album-autoplay.test.ts`, lalu periksa manual MP4, TikTok, YouTube, Instagram, scroll keluar layar, tab latar, reduced motion, serta preview editor di browser. Perubahan autoplay ini tidak memerlukan migration baru.
 
-## Kompatibilitas ffprobe (FFmpeg 4.4)
+## Kompatibilitas ffprobe (FFmpeg 4.4 dan versi baru)
 
-Reproduksi pada ffprobe FFmpeg 4.4 menunjukkan `No match for section 'stream_side_data'`. Binary tersebut tidak menerima alias section itu sehingga proses berhenti sebelum membaca video. Validator menggunakan nama section bersama `side_data=rotation`, yang juga tersedia pada versi baru. Pembacaan orientasi, codec, dimensi, durasi, batas input/output, timeout, dan pembatasan protokol tetap berlaku.
+Pada ffprobe FFmpeg 4.4, section `stream_side_data` tidak dikenali sehingga proses berhenti sebelum membaca video. Sebaliknya, pada FFmpeg baru section `side_data` diperlakukan sebagai section per-frame sehingga memicu enumerasi packets/frames pada video panjang. Validator memakai `-show_streams -show_format` agar kompatibel dengan kedua versi dan hanya membaca metadata stream/format. Pembacaan orientasi, codec, dimensi, durasi, batas input/output, timeout, dan pembatasan protokol tetap berlaku.
 
 Perbaikan kode ini memerlukan build/deploy baru; tidak ada migration. Tes fixture MP4 dan rotasi yang sudah ada mencakup jalur ini. Pemeriksaan kompatibilitas CLI dapat dilakukan dari root checkout yang memiliki fixture tanpa instalasi npm:
 
@@ -73,11 +73,11 @@ Perbaikan kode ini memerlukan build/deploy baru; tidak ada migration. Tes fixtur
   -v error -threads 1 -max_alloc 67108864 \
   -protocol_whitelist pipe \
   -probesize 52428800 -analyzeduration 10000000 \
-  -show_entries 'stream=codec_type,codec_name,width,height:side_data=rotation:format=format_name,duration' \
+  -show_streams -show_format \
   -of json pipe:0 \
   < src/server/media/fixtures/album-video.mp4
 ```
 
 Harus keluar JSON berisi video `h264`, ukuran `160 × 120`, dan durasi positif. Untuk fixture `album-video-portrait.mp4`, periksa `side_data_list` memuat rotasi sehingga validator menghasilkan orientasi portrait. Pemeriksaan CLI tidak menggantikan uji upload melalui aplikasi setelah deploy, termasuk perilaku runtime Vercel yang mungkin tidak menyediakan `ffprobe`.
 
-Referensi: [section ffprobe](https://ffmpeg.org/ffprobe.html#Main-options), [definisi section pada FFmpeg 4.4](https://github.com/FFmpeg/FFmpeg/blob/n4.4/fftools/ffprobe.c).
+Referensi: [opsi ffprobe](https://ffmpeg.org/ffprobe.html#Main-options), [definisi section pada FFmpeg 4.4](https://github.com/FFmpeg/FFmpeg/blob/n4.4/fftools/ffprobe.c).
