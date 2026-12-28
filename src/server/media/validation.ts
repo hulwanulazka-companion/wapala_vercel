@@ -73,9 +73,10 @@ export async function sanitizeVideo(bytes: Buffer, mime: string) {
         "52428800",
         "-analyzeduration",
         "10000000",
-        "-show_entries",
-        // FFmpeg 4.4 exposes this section as side_data, without the newer unique alias.
-        "stream=codec_type,codec_name,width,height:side_data=rotation:format=format_name,duration",
+        // -show_streams/-show_format works across FFmpeg versions. The newer
+        // "side_data" show_entries section enumerates every packet/frame.
+        "-show_streams",
+        "-show_format",
         "-of",
         "json",
         "pipe:0",
