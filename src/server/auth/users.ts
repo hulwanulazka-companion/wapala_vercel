@@ -71,6 +71,7 @@ export async function createAdmin(
       data: {
         ...fields,
         email: fields.email.trim().toLowerCase(),
+        recoveryEmail: fields.email.trim().toLowerCase(),
         passwordHash,
         mustChangePassword: true,
       },

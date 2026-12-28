@@ -8,6 +8,7 @@ import { takeThrottle, loginLockPrefixFor } from "../security/throttle";
 import type { RequestContext } from "../security/request-context";
 import { enqueueEmail, scheduleOutboxDelivery } from "../email/outbox";
 import { writeAudit } from "../audit";
+import { recoveryDestination } from "./recovery-destination";
 export async function requestRecovery(email: string, ctx: RequestContext) {
   if (getConfig().emailMode === "disabled")
     throw new DomainError(
@@ -20,13 +21,13 @@ export async function requestRecovery(email: string, ctx: RequestContext) {
   const user = await getDb().user.findUnique({
     where: { email: email.trim().toLowerCase() },
   });
-  if (!user || !user.active || user.archivedAt || !user.recoveryEmail) return;
+  if (!user || !user.active || user.archivedAt) return;
   const token = newToken(),
     expiresAt = new Date(Date.now() + 1800000);
   await getDb().$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "User" WHERE id=${user.id}::uuid FOR UPDATE`;
     const current = await tx.user.findUniqueOrThrow({ where: { id: user.id } });
-    if (!current.active || current.archivedAt || !current.recoveryEmail) return;
+    if (!current.active || current.archivedAt) return;
     await tx.passwordResetToken.updateMany({
       where: { userId: user.id, usedAt: null },
       data: { usedAt: new Date() },
@@ -39,7 +40,7 @@ export async function requestRecovery(email: string, ctx: RequestContext) {
     await enqueueEmail(
       tx,
       {
-        to: current.recoveryEmail,
+        to: recoveryDestination(current),
         subject: "Pemulihan akses WAPALA",
         text: "Tautan pemulihan berlaku 30 menit dan hanya sekali pakai:\n" + link.toString(),
       },
